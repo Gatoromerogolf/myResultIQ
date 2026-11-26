@@ -254,7 +254,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             const token = jwt.sign(
                 { id: u.id, nombre: u.nombre, barrio: u.barrio, email: u.email },
                 JWT_SECRET,
-                { expiresIn: '8h' }
+                { expiresIn: '30d' }
             );
 
             // await pool.query(
@@ -447,7 +447,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             const token = jwt.sign(
                 { id: 9999, nombre: 'Visitante', barrio: 'altos', email: 'visitante@no-existe.local', rol: 'visitante' },
                 JWT_SECRET,
-                { expiresIn: '8h' }
+                { expiresIn: '1d' }
             );
 
             await pool.query(

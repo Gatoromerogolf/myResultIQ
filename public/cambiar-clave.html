@@ -538,6 +538,18 @@
         if (modo === 'sesion') {
           user.debe_cambiar_clave = false;
           sessionStorage.setItem('dv_user', JSON.stringify(user));
+
+          // NUEVO: ahora sí queda recordado el ingreso
+          try {
+            localStorage.setItem('dv_persist', JSON.stringify({
+              tipo: 'user', token: sessionToken, user
+            }));
+          } catch (e) { }
+        }
+
+        // NUEVO: si fue recuperación por mail, borrar cualquier recuerdo viejo
+        if (modo === 'reset') {
+          try { localStorage.removeItem('dv_persist'); } catch (e) { }
         }
 
         // Mostrar éxito y redirigir
@@ -549,7 +561,7 @@
         ok.classList.add('show');
 
         setTimeout(() => {
-          window.location.replace(modo === 'reset' ? 'login_dv.html' : 'directorio-vecinal.html');
+          window.location.replace(modo === 'reset' ? 'login_dv.html?login=1' : 'directorio-vecinal.html');   // <-- agregado ?login=1
         }, 2000);
 
       } catch (err) {

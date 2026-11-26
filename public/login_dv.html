@@ -68,6 +68,13 @@
     <meta name="twitter:image:alt"
         content="EntreVecinos-cc - El directorio de proveedores construido con las recomendaciones de los vecinos.">
 
+    <style>
+        html.chequeando body {
+            visibility: hidden;
+        }
+    </style>
+    <script>document.documentElement.classList.add('chequeando');</script>
+
 
     <style>
         :root {
@@ -1133,6 +1140,67 @@
         const params = new URLSearchParams(window.location.search);
         const redirectTo = params.get('redirect') || 'directorio-vecinal.html';
 
+        // --- para evitar el login.
+        // ----------------------------------------------------------
+        //  AUTO-INGRESO (usuario o visitante que ya entró antes)
+        // ----------------------------------------------------------
+        function jwtVigente(t) {
+            try {
+                const p = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+                return p.exp * 1000 > Date.now() + 60000; // margen de 1 min
+            } catch { return false; }
+        }
+
+        function guardarRecuerdo(obj) {
+            try { localStorage.setItem('dv_persist', JSON.stringify(obj)); } catch (e) { }
+        }
+
+        async function autoIngreso() {
+            if (params.has('login')) return false;            // ?login=1 fuerza mostrar el login
+            let p = null;
+            try { p = JSON.parse(localStorage.getItem('dv_persist')); } catch (e) { }
+            if (!p) return false;
+
+            // Usuario registrado: reutilizo el token si sigue vigente
+            if (p.tipo === 'user' && jwtVigente(p.token)) {
+                sessionStorage.setItem('dv_token', p.token);
+                sessionStorage.setItem('dv_user', JSON.stringify(p.user));
+                sessionStorage.setItem('dv_exp_pendiente', '1');
+                sessionStorage.setItem('dv_auto_ingreso', 'user');
+                location.replace(redirectTo);
+                return true;
+            }
+
+            // Visitante: pido un token nuevo con el mismo UUID (así sigue contando el ingreso)
+            if (p.tipo === 'visitante') {
+                try {
+                    const res = await fetch(API + '/auth/visitante', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ visitor_uuid: getVisitorUuid() }),
+                    });
+                    const data = await res.json();
+                    if (data.ok) {
+                        sessionStorage.setItem('dv_user', JSON.stringify(data.data.user));
+                        sessionStorage.setItem('dv_token', data.data.token);
+                        sessionStorage.setItem('dv_exp_pendiente', '1');
+                        sessionStorage.setItem('dv_auto_ingreso', 'visitante');
+                        location.replace(redirectTo);
+                        return true;
+                    }
+                } catch (e) { }
+            }
+
+            localStorage.removeItem('dv_persist');            // recuerdo vencido o inválido
+            return false;
+        }
+
+        autoIngreso().then(redirigio => {
+            if (!redirigio) document.documentElement.classList.remove('chequeando');
+        });
+
+
+        ///    sigue otra cosa
         // ----------------------------------------------------------
         //  API helper
         // ----------------------------------------------------------
@@ -1315,7 +1383,8 @@
 
                 if (data.data.user.debe_cambiar_clave) {
                     window.location.href = "cambiar-clave.html";
-                } else {
+                } else {   
+                    guardarRecuerdo({ tipo: 'user', token: data.data.token, user: data.data.user });   // <-- NUEVO                                    
                     window.location.href = redirectTo;   // antes: "directorio-vecinal.html"
                 }
             } catch (err) {
@@ -1349,6 +1418,8 @@
                     visitanteBtn.disabled = false;
                     visitanteBtn.innerHTML = '<i class="ti ti-eyeglass" aria-hidden="true"></i> Entrar como visitante';
                 }
+
+                autoIngreso();
             }
         });
 
@@ -1544,6 +1615,8 @@
 
                 sessionStorage.setItem('dv_user', JSON.stringify(data.data.user));
                 sessionStorage.setItem('dv_token', data.data.token);
+
+                guardarRecuerdo({ tipo: 'visitante' });   // <-- NUEVO
 
                 try { sessionStorage.setItem('dv_exp_pendiente', '1'); } catch (e) { }
                 window.location.href = redirectTo;   // antes: 'directorio-vecinal.html'

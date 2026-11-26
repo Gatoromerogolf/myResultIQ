@@ -2276,6 +2276,52 @@
                 --alto-card: 240px;
             }
         }
+
+        .auto-ingreso-toast {
+            position: fixed;
+            left: 50%;
+            bottom: 1.25rem;
+            transform: translateX(-50%);
+            width: min(92vw, 420px);
+            z-index: 9999;
+            background: var(--ink, #2b2b2b);
+            color: #fff;
+            border-radius: 12px;
+            padding: .8rem 1rem;
+            display: flex;
+            align-items: center;
+            gap: .75rem;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, .25);
+            font-size: .9rem;
+            line-height: 1.3;
+            animation: aiToastIn .3s ease;
+        }
+
+        .auto-ingreso-toast span {
+            flex: 1;
+        }
+
+        .auto-ingreso-toast button {
+            background: none;
+            border: 0;
+            color: #fff;
+            cursor: pointer;
+            text-decoration: underline;
+            font-size: .85rem;
+            padding: .25rem;
+        }
+
+        .auto-ingreso-toast .ai-close {
+            text-decoration: none;
+            font-size: 1.1rem;
+        }
+
+        @keyframes aiToastIn {
+            from {
+                opacity: 0;
+                transform: translate(-50%, 10px);
+            }
+        }
     </style>
 </head>
 
@@ -3147,11 +3193,21 @@
             return !!(user && token && user.id && user.id !== 9999);
         }
 
+        function limpiarSesionVencidaANTERIOR() {
+            sessionStorage.removeItem('dv_token');
+            sessionStorage.removeItem('dv_user');
+            try { localStorage.removeItem('dv_persist'); } catch (e) { }   // <-- NUEVO
+            // acá podés disparar tu función de refresco de header/menú si la tenés
+            // ej: actualizarHeaderUsuario();
+        }
+
         function limpiarSesionVencida() {
             sessionStorage.removeItem('dv_token');
             sessionStorage.removeItem('dv_user');
-            // acá podés disparar tu función de refresco de header/menú si la tenés
-            // ej: actualizarHeaderUsuario();
+            try {
+                const p = JSON.parse(localStorage.getItem('dv_persist'));
+                if (p && p.tipo === 'user') localStorage.removeItem('dv_persist');
+            } catch (e) { }
         }
 
 
@@ -4990,6 +5046,53 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             return { abrir, cerrar, alIngresar };
         })();
 
+        function mostrarCartelAutoIngreso() {
+            let tipo = null;
+            try {
+                tipo = sessionStorage.getItem('dv_auto_ingreso');
+                sessionStorage.removeItem('dv_auto_ingreso');   // se muestra una sola vez
+            } catch (e) { }
+            if (!tipo) return;
+
+            let texto;
+            if (tipo === 'user') {
+                let nombre = '';
+                try { nombre = JSON.parse(sessionStorage.getItem('dv_user')).nombre || ''; } catch (e) { }
+                texto = `Hola${nombre ? ', ' + nombre : ''}. Te reconocimos y entraste directo, sin volver a iniciar sesión.`;
+            } else {
+                texto = 'Entraste directo como visitante, igual que la última vez.';
+            }
+
+            const box = document.createElement('div');
+            box.className = 'auto-ingreso-toast';
+            box.setAttribute('role', 'status');
+
+            const span = document.createElement('span');
+            span.textContent = texto;                 // textContent: evita inyectar HTML con el nombre
+
+            const salir = document.createElement('button');
+            salir.type = 'button';
+            salir.textContent = tipo === 'user' ? 'No soy yo' : 'Cambiar';
+            salir.addEventListener('click', () => {
+                sessionStorage.removeItem('dv_user');
+                sessionStorage.removeItem('dv_token');
+                try { localStorage.removeItem('dv_persist'); } catch (e) { }
+                location.href = 'login_dv.html?login=1';
+            });
+
+            const cerrar = document.createElement('button');
+            cerrar.type = 'button';
+            cerrar.className = 'ai-close';
+            cerrar.setAttribute('aria-label', 'Cerrar');
+            cerrar.textContent = '✕';
+            cerrar.addEventListener('click', () => box.remove());
+
+            box.append(span, salir, cerrar);
+            document.body.appendChild(box);
+            setTimeout(() => box.remove(), 7000);
+        };
+
+
         // ------------------------------------------------------------
         //  Init
         // ------------------------------------------------------------
@@ -5018,13 +5121,19 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 .getElementById("userBadge")
                 .addEventListener("click", () => openPerfil());
 
+            // document.getElementById("logoutBtn").addEventListener("click", () => {
+            //     sessionStorage.removeItem("dv_user");
+            //     sessionStorage.removeItem("dv_token");
+            //     window.location.href = "login_dv.html";
+            // });
+
             document.getElementById("logoutBtn").addEventListener("click", () => {
                 sessionStorage.removeItem("dv_user");
                 sessionStorage.removeItem("dv_token");
-                window.location.href = "login_dv.html";
+                try { localStorage.removeItem("dv_persist"); } catch (e) { }
+                window.location.href = "login_dv.html?login=1";
             });
 
-            // Búsqueda con debounce
             // Búsqueda con debounce
             let searchTimer;
             let logTimer;
@@ -5568,6 +5677,8 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     }
                 });
             });
+
+            mostrarCartelAutoIngreso();   // <-- NUEVO
         }
 
         init();
