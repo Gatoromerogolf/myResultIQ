@@ -3538,6 +3538,7 @@
             return null;
         }
 
+        let ultimoGrupoRender = null;
         function renderPills() {
             const pills = document.getElementById("pills");
             const f = state.filter;
@@ -3566,6 +3567,7 @@
                     wrap.style.display = "none";
                     wrap.innerHTML = "";
                     pills.innerHTML = "";
+                    ultimoGrupoRender = null;   // <-- agregar acá
                 } else if (!g) {
                     // 1) Grilla de categorías
                     wrap.style.display = "";
@@ -3581,21 +3583,29 @@
                         <span class="cat-count">${c.fichas} ficha${c.fichas === 1 ? "" : "s"}</span>
                     </button>`).join("") +
                         `</div>`;
+                    ultimoGrupoRender = null;
                 } else {
                     // 2) Pills de los rubros de la categoría elegida
                     wrap.style.display = "";
                     wrap.innerHTML =
                         `<button type="button" class="cat-volver" data-volver>
-                    <i class="ti ti-arrow-left" aria-hidden="true"></i> Todas las categorías
-                 </button>
-                 <div class="cat-titulo">
-                    <i class="ti ${escapeHtml(g.icono || "ti-category")}" aria-hidden="true"></i>
-                    <h2>${escapeHtml(g.nombre)}</h2>
-                 </div>` +
+                            <i class="ti ti-arrow-left" aria-hidden="true"></i> Todas las categorías
+                        </button>
+                        <div class="cat-titulo">
+                            <i class="ti ${escapeHtml(g.icono || "ti-category")}" aria-hidden="true"></i>
+                            <h2>${escapeHtml(g.nombre)}</h2>
+                        </div>` +
                         (f.rubro_id ? "" : `<p class="cat-hint">Elegí un rubro para ver los contactos</p>`);
                     pills.innerHTML = g.rubros.map((r) => `
-                <button class="pill ${f.rubro_id == r.id ? "active" : ""}" data-rubro-id="${r.id}">${r.icono ? `<i class="ti ${escapeHtml(r.icono)}" aria-hidden="true"></i> ` : ""}${escapeHtml(r.nombre)}</button>
-            `).join("");
+                            <button class="pill ${f.rubro_id == r.id ? "active" : ""}" data-rubro-id="${r.id}">${r.icono ? `<i class="ti ${escapeHtml(r.icono)}" aria-hidden="true"></i> ` : ""}${escapeHtml(r.nombre)}</button>
+                            `).join("");
+
+                    if (ultimoGrupoRender !== g.id) {
+                        ultimoGrupoRender = g.id;
+                        requestAnimationFrame(() => {
+                            wrap.scrollIntoView({ behavior: "auto", block: "start" });
+                        });
+                    }
                 }
             }
 
@@ -3609,8 +3619,6 @@
                 shareBtn.style.display = 'none';
             }
         }
-
-
 
         function renderStats() {
             const stats = document.getElementById("stats");
