@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EntreVecinos · Prueba de categorías</title>
+    <!-- Si tu app ya incluye Tabler Icons, usá ese mismo link -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+    <style>
+        :root {
+            --ev-verde: #2f9e5e;
+            /* reemplazar por el verde exacto del logo */
+            --ev-verde-osc: #237a48;
+            --ev-verde-claro: #eaf6ef;
+            --ev-borde: #b9c7bf;
+            --ev-texto: #1d2a24;
+            --ev-sub: #5b6a62;
+            --ev-fondo: #f6f8f7;
+            --ev-card: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background: var(--ev-fondo);
+            color: var(--ev-texto);
+        }
+
+        .wrap {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 16px;
+        }
+
+        .aviso {
+            background: #fff7e0;
+            border: 1px solid #f0d98a;
+            color: #6b5400;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .pie {
+            margin: 28px 0 8px;
+            font-size: 12px;
+            color: var(--ev-sub);
+            text-align: center;
+        }
+
+        .titulo-seccion {
+            font-size: 18px;
+            margin: 4px 0 12px;
+        }
+
+        /* ---------- Grilla de categorías ---------- */
+        .cat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            /* celular: 2 columnas */
+            gap: 12px;
+        }
+
+        @media (min-width: 640px) {
+            .cat-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 900px) {
+            .cat-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        .cat-card {
+            font: inherit;
+            color: inherit;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            background: var(--ev-card);
+            border: 1.5px solid var(--ev-borde);
+            border-radius: 14px;
+            padding: 14px;
+            min-height: 140px;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+            transition: border-color .15s, box-shadow .15s, background .15s, transform .08s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .cat-card:hover {
+            border-color: var(--ev-verde);
+            box-shadow: 0 3px 10px rgba(47, 158, 94, .15);
+        }
+
+        .cat-card:active {
+            background: var(--ev-verde-claro);
+            border-color: var(--ev-verde);
+            transform: scale(.98);
+        }
+
+        .cat-card:focus-visible {
+            outline: 3px solid rgba(47, 158, 94, .45);
+            outline-offset: 2px;
+        }
+
+        .cat-icono {
+            font-size: 30px;
+            line-height: 1;
+            color: var(--ev-verde);
+            margin-bottom: 6px;
+        }
+
+        .cat-nombre {
+            font-weight: 700;
+            font-size: 15px;
+            line-height: 1.2;
+            min-height: 2.4em;
+        }
+
+        .cat-sub {
+            font-size: 12.5px;
+            line-height: 1.35;
+            color: var(--ev-sub);
+            min-height: calc(1.35em * 2);
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            overflow: hidden;
+        }
+
+        .cat-count {
+            margin-top: auto;
+            align-self: flex-end;
+            padding-top: 6px;
+            font-size: 11.5px;
+            color: var(--ev-sub);
+        }
+
+        /* ---------- Vista de una categoría ---------- */
+        .volver {
+            font: inherit;
+            font-weight: 600;
+            color: var(--ev-verde-osc);
+            background: none;
+            border: 0;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 8px 4px;
+            margin-left: -4px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .volver:active {
+            opacity: .6;
+        }
+
+        .cat-titulo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 4px 0 14px;
+        }
+
+        .cat-titulo i {
+            font-size: 28px;
+            color: var(--ev-verde);
+        }
+
+        .cat-titulo h2 {
+            margin: 0;
+            font-size: 20px;
+            line-height: 1.2;
+        }
+
+        .pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .rubro-pill {
+            font: inherit;
+            font-size: 14px;
+            color: var(--ev-texto);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 40px;
+            padding: 8px 14px;
+            background: var(--ev-card);
+            border: 1.5px solid var(--ev-borde);
+            border-radius: 999px;
+            cursor: pointer;
+            transition: background .15s, border-color .15s, transform .08s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .rubro-pill i {
+            font-size: 17px;
+            color: var(--ev-verde);
+        }
+
+        .rubro-pill .pill-n {
+            font-size: 11.5px;
+            color: var(--ev-sub);
+        }
+
+        .rubro-pill:hover {
+            border-color: var(--ev-verde);
+        }
+
+        .rubro-pill:active {
+            transform: scale(.97);
+        }
+
+        .rubro-pill:focus-visible {
+            outline: 3px solid rgba(47, 158, 94, .45);
+            outline-offset: 2px;
+        }
+
+        .rubro-pill.activo {
+            background: var(--ev-verde);
+            border-color: var(--ev-verde);
+            color: #fff;
+        }
+
+        .rubro-pill.activo i,
+        .rubro-pill.activo .pill-n {
+            color: #fff;
+        }
+
+        .panel-fichas {
+            margin-top: 18px;
+            padding: 22px 16px;
+            text-align: center;
+            background: var(--ev-card);
+            color: var(--ev-sub);
+            border: 1.5px dashed var(--ev-borde);
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .panel-fichas strong {
+            color: var(--ev-texto);
+            font-size: 16px;
+        }
+
+        .vista-anim {
+            animation: entra .18s ease-out;
+        }
+
+        @keyframes entra {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .vista-anim {
+                animation: none;
+            }
+
+            .cat-card,
+            .rubro-pill {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="wrap">
+        <div id="aviso" class="aviso" hidden></div>
+        <main id="vista"></main>
+        <p class="pie">Página de prueba del formato de categorías. No modifica la app.</p>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const API_URL = '/api/dv/categorias';
+            let CATEGORIAS = [];
+            let catActual;            // categoría mostrada en el render anterior (para animar / reposicionar)
+            let scrollGrilla = 0;     // para volver a la grilla en la misma posición
+
+            const $vista = document.getElementById('vista');
+            const $aviso = document.getElementById('aviso');
+
+            /* ---------- utilidades ---------- */
+            function esc(s) {
+                return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
+            function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+            function getToken() {
+                try {
+                    const p = JSON.parse(localStorage.getItem('dv_persist') || 'null');
+                    return (p && p.token) || null;
+                } catch (e) { return null; }
+            }
+
+            /* ---------- datos de demostración (si el endpoint no responde) ---------- */
+            function subtituloDe(rubros) {
+                const top = rubros.slice().sort(function (a, b) {
+                    return b.fichas - a.fichas || a.nombre.localeCompare(b.nombre, 'es');
+                }).slice(0, 3);
+                return top.map(function (r) { return r.nombre; }).join(', ') + (rubros.length > top.length ? '…' : '');
+            }
+            function datosDemo() {
+                const def = [
+                    ['Alimentos y bebidas', 'ti-tools-kitchen-2', ['Almacén y gourmet|ti-basket', 'Bebidas|ti-bottle', 'Carnes, pollos y huevos|ti-meat', 'Catering|ti-confetti', 'Club house|ti-building-community', 'Pastelería|ti-cake', 'Perniles|ti-pig', 'Rotisería y comidas listas|ti-pizza', 'Tablas picadas|ti-cheese', 'Verdulerías y frutas|ti-apple']],
+                    ['Automotores y movilidad', 'ti-car', ['Automóviles|ti-car', 'Bicicleteros|ti-bike', 'Lavado de autos|ti-car']],
+                    ['Climatización y equipos', 'ti-air-conditioning', ['Aire Acondicionado|ti-snowflake', 'Calderas-Calefacción|ti-temperature-celsius']],
+                    ['Construcción y refacciones', 'ti-hammer', ['Aberturas|ti-door', 'Albañiles|ti-wall', 'Carpinteros|ti-fence', 'Construcción-Refacciones|ti-hammer', 'Herreros|ti-hammer', 'Mosquiteros|ti-window', 'Pintores|ti-brush', 'Techistas|ti-home-up', 'Zingueros|ti-home']],
+                    ['Educación y actividades', 'ti-school', ['Educación y clases|ti-book', 'Taller de arte y ciencias|ti-palette']],
+                    ['Eventos y entretenimiento', 'ti-confetti', ['Entretenimiento|ti-theater', 'Eventos y Fiestas|ti-confetti', 'Inflables|ti-mood-kid']],
+                    ['Hogar, muebles y decoración', 'ti-armchair', ['Costura y confección|ti-needle', 'Hogar y decoración|ti-home', 'Limpieza tapizados|ti-sparkles', 'Tapiceros|ti-armchair']],
+                    ['Jardín, piscinas y riego', 'ti-plant-2', ['Bombas y riego|ti-droplet', 'Climatizadores piscinas|ti-pool', 'Fumigadores|ti-bug', 'Jardineros|ti-plant', 'Piletas|ti-pool']],
+                    ['Mascotas', 'ti-paw', ['Mascotas|ti-dog', 'Veterinarios|ti-paw']],
+                    ['Salud, bienestar y cuidados', 'ti-heartbeat', ['Beauty|ti-sparkles', 'Cuidado Adultos|ti-heart-handshake', 'Enfermeros|ti-stethoscope', 'Médicos|ti-plus', 'Niñeras|ti-heart', 'Puericultores|ti-baby-bottle', 'Salud|ti-first-aid-kit', 'Yoga - Pilates - Gym|ti-heart']],
+                    ['Service de instalaciones', 'ti-tools', ['Cerrajeros|ti-key', 'Cocinas y Hornos|ti-flame', 'Electricistas|ti-bolt', 'Gasistas|ti-flame', 'Lavarropas-Heladeras|ti-wash-machine', 'Plomeros|ti-droplet']],
+                    ['Trámites y servicios', 'ti-clipboard-check', ['Correo nac e internac|ti-package', 'Gestores|ti-file-check', 'Inmobiliarios|ti-home', 'Tecnología|ti-settings', 'Viajes y turismo|ti-world']],
+                    ['Traslados, fletes y mudanzas', 'ti-truck', ['Mudanzas|ti-truck', 'Traslados-Fletes|ti-car']],
+                    ['Varios', 'ti-dots', ['Varios|ti-dots']]
+                ];
+                let rid = 100;
+                return def.map(function (d, i) {
+                    const rubros = d[2].map(function (s) {
+                        const p = s.split('|');
+                        rid++;
+                        return { id: rid, nombre: p[0], icono: p[1] || null, fichas: ((rid * 7) % 9) + 2 };
+                    });
+                    const total = rubros.reduce(function (a, r) { return a + r.fichas; }, 0);
+                    return { id: i + 1, nombre: d[0], icono: d[1], fichas: total, rubros: rubros, subtitulo: subtituloDe(rubros) };
+                });
+            }
+
+            /* ---------- ruta (hash) e historial ----------
+               #            -> grilla de categorías
+               #c=4         -> pills de la categoría 4
+               #c=4&r=11    -> categoría 4 con el rubro 11 elegido
+               Entrar a una categoría agrega un paso al historial; cambiar de pill NO
+               (replaceState), así "atrás" siempre vuelve a la grilla. */
+            function leerRuta() {
+                const p = new URLSearchParams(location.hash.replace(/^#/, ''));
+                return { cat: Number(p.get('c')) || null, rubro: Number(p.get('r')) || null };
+            }
+            function urlDe(cat, rubro) {
+                const base = location.pathname + location.search;
+                return cat ? base + '#c=' + cat + (rubro ? '&r=' + rubro : '') : base;
+            }
+            function irACategoria(catId) {
+                scrollGrilla = window.scrollY;
+                history.pushState({ ev: 1 }, '', urlDe(catId, null));
+                render();
+            }
+            function irARubro(catId, rubroId) {
+                history.replaceState(history.state, '', urlDe(catId, rubroId));
+                render();
+            }
+            function volverAGrilla() {
+                if (history.state && history.state.ev) { history.back(); }   // dispara popstate -> render
+                else { history.replaceState(null, '', urlDe(null, null)); render(); }
+            }
+
+            /* ---------- vistas ---------- */
+            function iconoHtml(clase, fallback) {
+                return '<i class="ti ' + esc(clase || fallback) + '" aria-hidden="true"></i>';
+            }
+
+            function htmlGrilla() {
+                const tarjetas = CATEGORIAS.map(function (c) {
+                    return '<button type="button" class="cat-card" data-cat="' + c.id + '">' +
+                        '<i class="ti ' + esc(c.icono || 'ti-category') + ' cat-icono" aria-hidden="true"></i>' +
+                        '<span class="cat-nombre">' + esc(c.nombre) + '</span>' +
+                        '<span class="cat-sub">' + esc(c.subtitulo) + '</span>' +
+                        '<span class="cat-count">' + plural(c.fichas, 'ficha', 'fichas') + '</span>' +
+                        '</button>';
+                }).join('');
+                return '<h2 class="titulo-seccion">¿Qué estás buscando?</h2><div class="cat-grid">' + tarjetas + '</div>';
+            }
+
+            function htmlCategoria(cat, rubro) {
+                const pills = cat.rubros.map(function (r) {
+                    const activo = rubro && rubro.id === r.id;
+                    return '<button type="button" class="rubro-pill' + (activo ? ' activo' : '') + '" data-rubro="' + r.id + '" aria-pressed="' + (activo ? 'true' : 'false') + '">' +
+                        (r.icono ? iconoHtml(r.icono) : '') + esc(r.nombre) +
+                        '<span class="pill-n">' + r.fichas + '</span></button>';
+                }).join('');
+
+                const panel = rubro
+                    ? '<div class="panel-fichas"><strong>' + esc(rubro.nombre) + '</strong><br>' +
+                    plural(rubro.fichas, 'ficha', 'fichas') + ' · acá va la lista de contactos, como hasta ahora</div>'
+                    : '<div class="panel-fichas">Elegí un rubro para ver los contactos</div>';
+
+                return '<button type="button" class="volver" data-volver><i class="ti ti-arrow-left" aria-hidden="true"></i> Todas las categorías</button>' +
+                    '<div class="cat-titulo">' + iconoHtml(cat.icono, 'ti-category') + '<h2>' + esc(cat.nombre) + '</h2></div>' +
+                    '<div class="pills">' + pills + '</div>' + panel;
+            }
+
+            function render() {
+                const ruta = leerRuta();
+                let cid = ruta.cat;
+                let rid = ruta.rubro;
+                const cat = CATEGORIAS.find(function (c) { return c.id === cid; }) || null;
+
+                if (!cat && cid) { history.replaceState(null, '', urlDe(null, null)); cid = null; }          // categoría inexistente
+                if (cat && !rid && cat.rubros.length === 1) {                                                 // un solo rubro: salta directo
+                    rid = cat.rubros[0].id;
+                    history.replaceState(history.state, '', urlDe(cid, rid));
+                }
+                const rubro = cat ? (cat.rubros.find(function (r) { return r.id === rid; }) || null) : null;
+
+                const cambioVista = (cid || null) !== catActual;
+                $vista.innerHTML = cat ? htmlCategoria(cat, rubro) : htmlGrilla();
+
+                $vista.classList.remove('vista-anim');
+                if (cambioVista) {
+                    void $vista.offsetWidth;                       // reinicia la animación
+                    $vista.classList.add('vista-anim');
+                    window.scrollTo(0, cat ? 0 : scrollGrilla);
+                }
+                catActual = cid || null;
+            }
+
+            /* ---------- eventos ---------- */
+            $vista.addEventListener('click', function (e) {
+                const btn = e.target.closest('button');
+                if (!btn) return;
+                if (btn.dataset.cat) irACategoria(Number(btn.dataset.cat));
+                else if (btn.dataset.rubro) irARubro(leerRuta().cat, Number(btn.dataset.rubro));
+                else if (btn.hasAttribute('data-volver')) volverAGrilla();
+            });
+            window.addEventListener('popstate', render);
+
+            /* ---------- carga ---------- */
+            async function cargar() {
+                try {
+                    const headers = {};
+                    const t = getToken();
+                    if (t) headers.Authorization = 'Bearer ' + t;
+                    const r = await fetch(API_URL, { headers: headers });
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    const j = await r.json();
+                    const lista = j && j.data && j.data.categorias;
+                    if (!Array.isArray(lista) || !lista.length) throw new Error('respuesta sin categorías');
+                    CATEGORIAS = lista;
+                } catch (e) {
+                    CATEGORIAS = datosDemo();
+                    $aviso.hidden = false;
+                    $aviso.textContent = 'Mostrando datos de demostración (no se pudo leer ' + API_URL + ': ' + e.message + ').';
+                }
+                render();
+            }
+            cargar();
+        })();
+    </script>
+</body>
+
+</html>

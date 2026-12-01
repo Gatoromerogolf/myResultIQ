@@ -1921,4 +1921,100 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         }
     });
 
+
+    // ============================================================
+    // GET /api/dv/categorias
+    // Pegar DENTRO de registerDVRoutes() en routes_dv.js, junto a las demás rutas.
+    //
+    // Ajustar a tu código:
+    //   - `pool`  -> el nombre de tu pool mysql2/promise
+    //   - dvOk(res, payload) / dvErr(res, mensaje, status) -> la firma real de tus helpers
+    //   - r.icono -> el nombre real de la columna de ícono en db_rubros
+    //
+    // Devuelve: { data: { categorias: [ {
+    //     id, nombre, icono, descripcion, fichas, subtitulo,
+    //     rubros: [ { id, nombre, icono, fichas } ]
+    // } ] } }
+    //
+    // Reglas:
+    //   - Solo fichas activas (p.activo = 1).
+    //   - Rubros sin fichas no se muestran; categorías sin rubros tampoco.
+    //   - Subtítulo = hasta 3 rubros: primero por cr.orden (puente), después por
+    //     cantidad de fichas (desc), después alfabético. Para forzar cuáles van en
+    //     el subtítulo de una categoría, poné cr.orden = 1, 2, 3 en db_categoria_rubro.
+    //   - Las pills (rubros) salen en orden cr.orden y luego alfabético.
+    // ============================================================
+    app.get('/api/dv/categorias', dvAuth, async (req, res) => {
+        try {
+            const [rows] = await pool.query(`
+      SELECT c.id        AS categoria_id,
+             c.nombre    AS categoria,
+             c.icono     AS categoria_icono,
+             c.descripcion,
+             r.id        AS rubro_id,
+             r.nombre    AS rubro,
+             r.icono     AS rubro_icono,
+             cr.orden    AS rubro_orden,
+             COUNT(p.id) AS fichas
+        FROM db_categorias c
+        JOIN db_categoria_rubro cr ON cr.categoria_id = c.id
+        JOIN db_rubros r           ON r.id = cr.rubro_id
+        LEFT JOIN db_proveedores p ON p.rubro_id = r.id AND p.activo = 1
+       WHERE c.activo = 1
+       GROUP BY c.id, c.nombre, c.icono, c.descripcion, c.orden,
+                r.id, r.nombre, r.icono, cr.orden
+       ORDER BY c.orden, c.nombre, cr.orden, r.nombre
+    `);
+
+            // ". Varios" -> "Varios" (solo para mostrar; el id sigue siendo el mismo)
+            const limpiar = (s) => String(s || '').replace(/^[.\s]+/, '');
+
+            const porCategoria = new Map();
+            for (const r of rows) {
+                let cat = porCategoria.get(r.categoria_id);
+                if (!cat) {
+                    cat = {
+                        id: r.categoria_id,
+                        nombre: r.categoria,
+                        icono: r.categoria_icono,
+                        descripcion: r.descripcion,
+                        fichas: 0,
+                        rubros: []
+                    };
+                    porCategoria.set(r.categoria_id, cat);
+                }
+                const fichas = Number(r.fichas);
+                if (fichas === 0) continue;
+                cat.rubros.push({
+                    id: r.rubro_id,
+                    nombre: limpiar(r.rubro),
+                    icono: r.rubro_icono,
+                    fichas,
+                    _orden: r.rubro_orden
+                });
+                cat.fichas += fichas;
+            }
+
+            const categorias = [...porCategoria.values()]
+                .filter((c) => c.rubros.length > 0)
+                .map((c) => {
+                    const top = [...c.rubros]
+                        .sort((a, b) =>
+                            a._orden - b._orden ||
+                            b.fichas - a.fichas ||
+                            a.nombre.localeCompare(b.nombre, 'es'))
+                        .slice(0, 3);
+                    c.subtitulo = top.map((x) => x.nombre).join(', ') +
+                        (c.rubros.length > top.length ? '…' : '');
+                    c.rubros.forEach((x) => delete x._orden);
+                    return c;
+                });
+
+            return dvOk(res, { categorias });
+        } catch (e) {
+            console.error('GET /api/dv/categorias', e);
+            return dvErr(res, 'No se pudieron cargar las categorías', 500);
+        }
+    });
+
 };

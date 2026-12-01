@@ -2322,6 +2322,175 @@
                 transform: translate(-50%, 10px);
             }
         }
+
+
+        /* ==========================================================================
+   CSS a agregar (al final de tu <style>). Provisorio: ajustar variables
+   y el selector de #pills cuando me pases tu CSS.
+   ========================================================================== */
+        :root {
+            --cat-verde: #2f9e5e;
+            /* reemplazar por el verde del logo / tu variable */
+            --cat-verde-osc: #237a48;
+            --cat-verde-claro: #eaf6ef;
+            --cat-borde: #b9c7bf;
+            --cat-texto: #1d2a24;
+            --cat-sub: #5b6a62;
+        }
+
+        /* En la grilla de categorías y en el listado de rubros sin elegir: sin fichas */
+        body.vista-cats #grid,
+        body.vista-cats #stats {
+            display: none;
+        }
+
+        .cat-titulo-seccion {
+            font-size: 18px;
+            margin: 4px 0 12px;
+        }
+
+        .cat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        @media (min-width: 640px) {
+            .cat-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 900px) {
+            .cat-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        .cat-card {
+            font: inherit;
+            color: inherit;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            background: #fff;
+            border: 1.5px solid var(--cat-borde);
+            border-radius: 14px;
+            padding: 14px;
+            min-height: 140px;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
+            transition: border-color .15s, box-shadow .15s, background .15s, transform .08s;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .cat-card:hover {
+            border-color: var(--cat-verde);
+            box-shadow: 0 3px 10px rgba(47, 158, 94, .15);
+        }
+
+        .cat-card:active {
+            background: var(--cat-verde-claro);
+            border-color: var(--cat-verde);
+            transform: scale(.98);
+        }
+
+        .cat-card:focus-visible {
+            outline: 3px solid rgba(47, 158, 94, .45);
+            outline-offset: 2px;
+        }
+
+        .cat-icono {
+            font-size: 30px;
+            line-height: 1;
+            color: var(--cat-verde);
+            margin-bottom: 6px;
+        }
+
+        .cat-nombre {
+            font-weight: 700;
+            font-size: 15px;
+            line-height: 1.2;
+            min-height: 2.4em;
+        }
+
+        .cat-sub {
+            font-size: 12.5px;
+            line-height: 1.35;
+            color: var(--cat-sub);
+            min-height: calc(1.35em * 2);
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            overflow: hidden;
+        }
+
+        .cat-count {
+            margin-top: auto;
+            align-self: flex-end;
+            padding-top: 6px;
+            font-size: 11.5px;
+            color: var(--cat-sub);
+        }
+
+        .cat-volver {
+            font: inherit;
+            font-weight: 600;
+            color: var(--cat-verde-osc);
+            background: none;
+            border: 0;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 8px 4px;
+            margin-left: -4px;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .cat-volver:active {
+            opacity: .6;
+        }
+
+        .cat-titulo {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 4px 0 12px;
+        }
+
+        .cat-titulo i {
+            font-size: 28px;
+            color: var(--cat-verde);
+        }
+
+        .cat-titulo h2 {
+            margin: 0;
+            font-size: 20px;
+            line-height: 1.2;
+        }
+
+        .cat-hint {
+            margin: 0 0 10px;
+            font-size: 13px;
+            color: var(--cat-sub);
+        }
+
+        /* Las pills de una categoría se muestran envueltas, no en una sola fila con scroll */
+        #pills.pills-grupo {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            overflow: visible;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .cat-card {
+                transition: none;
+            }
+        }
     </style>
 </head>
 
@@ -2966,14 +3135,25 @@
 
         const ACCENTS = ["sage", "amber", "berry", "teal"];
 
+        // const state = {
+        //     providers: [],
+        //     categories: [],
+        //     filter: { query: "", rubro_id: null, sort: "rating" },
+        //     recommended: new Set(),
+        //     pendingRating: 0,
+        //     usuario: JSON.parse(sessionStorage.getItem("dv_user") || "null"),
+        // };
+
         const state = {
             providers: [],
-            categories: [],
-            filter: { query: "", rubro_id: null, sort: "rating" },
+            categories: [],                 // rubros (como siempre)
+            grupos: [],                     // NUEVO: categorías que agrupan rubros
+            filter: { query: "", rubro_id: null, grupo_id: null, sort: "rating" },
             recommended: new Set(),
             pendingRating: 0,
             usuario: JSON.parse(sessionStorage.getItem("dv_user") || "null"),
         };
+
 
         let ultimosMisProveedores = [];
         let ultimosComentarios = [];
@@ -3011,7 +3191,7 @@
         // ------------------------------------------------------------
         //  Carga inicial
         // ------------------------------------------------------------
-        async function loadAll() {
+        async function loadAllAnterior() {
             setLoading(true);
             try {
                 const [cats, provs] = await Promise.all([
@@ -3027,6 +3207,26 @@
                 setLoading(false);
             }
         }
+        /* ==== CAMBIO 2 · loadAll (reemplaza la función actual) ==================== */
+        async function loadAll() {
+            setLoading(true);
+            try {
+                const [cats, provs, grupos] = await Promise.all([
+                    apiFetch("/rubros"),
+                    apiFetch("/proveedores"),
+                    apiFetch("/categorias").catch(() => null),   // si falla, quedan las pills de siempre
+                ]);
+                state.categories = cats;
+                state.grupos = (grupos && grupos.categorias) || [];
+                state.providers = provs.map(normalizeProvider);
+                render();
+            } catch (e) {
+                showError("No se pudo conectar con el servidor: " + e.message);
+            } finally {
+                setLoading(false);
+            }
+        }
+
 
         async function loadProviders() {
             try {
@@ -3295,7 +3495,7 @@
             populateRubroSelect();
         }
 
-        function renderPills() {
+        function renderPillsAnterior() {
             const pills = document.getElementById("pills");
             pills.innerHTML =
                 `<button class="pill ${!state.filter.rubro_id ? "active" : ""}" data-rubro-id="">Todos</button>` +
@@ -3318,6 +3518,99 @@
             }
 
         }
+
+
+        /* ==== CAMBIO 3 · renderPills (reemplaza la función actual completa) ======= */
+        function getCatsWrap() {
+            let w = document.getElementById("cats-wrap");
+            if (!w) {
+                w = document.createElement("div");
+                w.id = "cats-wrap";
+                document.getElementById("pills").insertAdjacentElement("beforebegin", w);
+            }
+            return w;
+        }
+
+        function grupoActivo() {
+            const f = state.filter;
+            if (f.grupo_id) return state.grupos.find((g) => g.id == f.grupo_id) || null;
+            if (f.rubro_id) return state.grupos.find((g) => g.rubros.some((r) => r.id == f.rubro_id)) || null;
+            return null;
+        }
+
+        function renderPills() {
+            const pills = document.getElementById("pills");
+            const f = state.filter;
+
+            if (!state.grupos.length) {
+                // ---- comportamiento anterior (si no hay categorías) ----
+                pills.innerHTML =
+                    `<button class="pill ${!f.rubro_id ? "active" : ""}" data-rubro-id="">Todos</button>` +
+                    state.categories
+                        .map(
+                            (c) => `
+                    <button class="pill ${f.rubro_id == c.id ? "active" : ""}" data-rubro-id="${c.id}">${c.icono ? `<i class="ti ${c.icono}" aria-hidden="true"></i> ` : ""}${c.nombre}</button>
+                `,
+                        )
+                        .join("");
+            } else {
+                // ---- categorías -> rubros ----
+                const wrap = getCatsWrap();
+                const hayQuery = !!f.query;
+                const g = hayQuery ? null : grupoActivo();
+
+                document.body.classList.toggle("vista-cats", !f.rubro_id && !hayQuery);
+                pills.classList.toggle("pills-grupo", !!g);
+
+                if (hayQuery) {
+                    wrap.style.display = "none";
+                    wrap.innerHTML = "";
+                    pills.innerHTML = "";
+                } else if (!g) {
+                    // 1) Grilla de categorías
+                    wrap.style.display = "";
+                    pills.innerHTML = "";
+                    wrap.innerHTML =
+                        `<h2 class="cat-titulo-seccion">¿Qué estás buscando?</h2>
+                 <div class="cat-grid">` +
+                        state.grupos.map((c) => `
+                    <button type="button" class="cat-card" data-grupo="${c.id}">
+                        <i class="ti ${escapeHtml(c.icono || "ti-category")} cat-icono" aria-hidden="true"></i>
+                        <span class="cat-nombre">${escapeHtml(c.nombre)}</span>
+                        <span class="cat-sub">${escapeHtml(c.subtitulo || "")}</span>
+                        <span class="cat-count">${c.fichas} ficha${c.fichas === 1 ? "" : "s"}</span>
+                    </button>`).join("") +
+                        `</div>`;
+                } else {
+                    // 2) Pills de los rubros de la categoría elegida
+                    wrap.style.display = "";
+                    wrap.innerHTML =
+                        `<button type="button" class="cat-volver" data-volver>
+                    <i class="ti ti-arrow-left" aria-hidden="true"></i> Todas las categorías
+                 </button>
+                 <div class="cat-titulo">
+                    <i class="ti ${escapeHtml(g.icono || "ti-category")}" aria-hidden="true"></i>
+                    <h2>${escapeHtml(g.nombre)}</h2>
+                 </div>` +
+                        (f.rubro_id ? "" : `<p class="cat-hint">Elegí un rubro para ver los contactos</p>`);
+                    pills.innerHTML = g.rubros.map((r) => `
+                <button class="pill ${f.rubro_id == r.id ? "active" : ""}" data-rubro-id="${r.id}">${r.icono ? `<i class="ti ${escapeHtml(r.icono)}" aria-hidden="true"></i> ` : ""}${escapeHtml(r.nombre)}</button>
+            `).join("");
+                }
+            }
+
+            // Mostrar/ocultar botón de compartir rubro (igual que antes)
+            const shareBtn = document.getElementById('shareRubroBtn');
+            if (f.rubro_id) {
+                const rubro = state.categories.find(c => c.id == f.rubro_id);
+                shareBtn.style.display = 'inline-flex';
+                shareBtn.dataset.rubroNombre = rubro?.nombre || '';
+            } else {
+                shareBtn.style.display = 'none';
+            }
+        }
+
+
 
         function renderStats() {
             const stats = document.getElementById("stats");
@@ -5183,7 +5476,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             });
 
 
-            function aplicarFiltro(rubro_id, query, { desdeHistorial = false } = {}) {
+            function aplicarFiltroAnterior(rubro_id, query, { desdeHistorial = false } = {}) {
                 state.filter.rubro_id = rubro_id || null;
                 state.filter.query = query || "";
                 document.getElementById("search").value = state.filter.query;
@@ -5209,6 +5502,40 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             }
 
 
+
+            /* ==== CAMBIO 4 · aplicarFiltro (reemplaza la función, dentro de init()) === */
+            function aplicarFiltro(rubro_id, query, { desdeHistorial = false, grupo_id } = {}) {
+                state.filter.rubro_id = rubro_id || null;
+                state.filter.query = query || "";
+                // grupo_id explícito (tarjeta / historial) > se conserva si hay rubro (pill) > se limpia
+                if (grupo_id !== undefined) state.filter.grupo_id = grupo_id || null;
+                else if (!rubro_id) state.filter.grupo_id = null;
+
+                document.getElementById("search").value = state.filter.query;
+                loadProviders();
+                renderPills();
+
+                if (desdeHistorial) return;
+
+                const hayFiltro = !!(state.filter.rubro_id || state.filter.query || state.filter.grupo_id);
+                const estado = {
+                    vista: "filtro",
+                    rubro_id: state.filter.rubro_id,
+                    grupo_id: state.filter.grupo_id,
+                    query: state.filter.query,
+                };
+
+                if (!hayFiltro) {
+                    history.replaceState({ vista: "base" }, "");
+                } else if (history.state?.vista === "filtro") {
+                    history.replaceState(estado, "");   // filtro sobre filtro: no apilar
+                } else {
+                    history.pushState(estado, "");      // primer filtro: nueva entrada
+                }
+            }
+
+
+
             // Pills de rubro
             document.getElementById("pills").addEventListener("click", (e) => {
                 const btn = e.target.closest(".pill");
@@ -5225,6 +5552,35 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 grid.setAttribute("tabindex", "-1");
                 grid.focus({ preventScroll: true });
             });
+
+
+            /* ==== CAMBIO 5 · clicks en categorías y "Todas las categorías" ===========
+               Pegar justo DESPUÉS del bloque `document.getElementById("pills").addEventListener("click", ...)` */
+            getCatsWrap().addEventListener("click", (e) => {
+                const tile = e.target.closest("[data-grupo]");
+                if (tile) {
+                    const g = state.grupos.find((x) => x.id == tile.dataset.grupo);
+                    if (!g) return;
+                    dvLog('categoria', g.nombre);
+                    yaHizoScrollBusqueda = false;
+
+                    if (g.rubros.length === 1) {                       // un solo rubro: directo a las fichas
+                        dvLog('rubro', g.rubros[0].nombre);
+                        aplicarFiltro(g.rubros[0].id, "", { grupo_id: g.id });
+                        document.getElementById("grid").scrollIntoView({ behavior: "smooth", block: "start" });
+                    } else {
+                        aplicarFiltro(null, "", { grupo_id: g.id });
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                    return;
+                }
+
+                if (e.target.closest("[data-volver]")) {
+                    if (history.state?.vista === "filtro") history.back();   // dispara popstate -> grilla
+                    else aplicarFiltro(null, "");
+                }
+            });
+
 
 
             // Grid: abrir detalle, recomendar, editar o eliminar
@@ -5454,14 +5810,27 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 });
 
             // Botón "atras"
+            // window.addEventListener("popstate", (e) => {
+            //     const s = e.state;
+            //     if (s?.vista === "filtro") {
+            //         aplicarFiltro(s.rubro_id, s.query, { desdeHistorial: true });
+            //     } else {
+            //         aplicarFiltro(null, "", { desdeHistorial: true });
+            //     }
+            // });
+
+
+            /* ==== CAMBIO 6 · popstate (reemplaza el listener "Botón atras") ========== */
             window.addEventListener("popstate", (e) => {
                 const s = e.state;
                 if (s?.vista === "filtro") {
-                    aplicarFiltro(s.rubro_id, s.query, { desdeHistorial: true });
+                    aplicarFiltro(s.rubro_id, s.query, { desdeHistorial: true, grupo_id: s.grupo_id });
                 } else {
                     aplicarFiltro(null, "", { desdeHistorial: true });
                 }
             });
+
+
 
             // Estado base al entrar a la sesión
             history.replaceState({ vista: "base" }, "");
@@ -5585,7 +5954,18 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             document.getElementById('search').addEventListener('input', (e) => {
                 const hayTexto = e.target.value.trim().length > 0;
 
-                document.getElementById('pills').style.display = hayTexto ? 'none' : '';
+                // document.getElementById('pills').style.display = hayTexto ? 'none' : '';
+                /* ==== CAMBIO 7 · ocultar categorías mientras se escribe ==================
+                   Reemplaza el listener que hoy hace:  document.getElementById('pills').style.display = hayTexto ? 'none' : ''; */
+                document.getElementById('search').addEventListener('input', (e) => {
+                    const hayTexto = e.target.value.trim().length > 0;
+                    const wrap = document.getElementById('cats-wrap');
+                    if (wrap) wrap.style.display = hayTexto ? 'none' : '';
+                    document.getElementById('pills').style.display = hayTexto ? 'none' : '';
+                });
+
+
+
             });
 
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
