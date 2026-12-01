@@ -5578,7 +5578,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                         document.getElementById("grid").scrollIntoView({ behavior: "smooth", block: "start" });
                     } else {
                         aplicarFiltro(null, "", { grupo_id: g.id });
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        // window.scrollTo({ top: 0, behavior: "smooth" });
                     }
                     return;
                 }
@@ -6087,7 +6087,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
 
     <button id="btnSubir" aria-label="Volver arriba" title="Volver arriba">↑</button>
 
-    <script>
+    <!-- <script>
         const btnSubir = document.getElementById('btnSubir');
 
         window.addEventListener('scroll', () => {
@@ -6095,7 +6095,14 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
         }, { passive: true });
 
         btnSubir.addEventListener('click', () => {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            const wrap = document.getElementById('cats-wrap');
+            const enCategoria = !state.filter.query && grupoActivo() && wrap && wrap.style.display !== 'none';
+
+            if (enCategoria) {
+                wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
         });
 
         window.addEventListener('scroll', () => {
@@ -6103,7 +6110,30 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             btnSubir.classList.toggle('visible', visible);
             document.body.classList.toggle('con-subir', visible);
         }, { passive: true });
+    </script> -->
+
+    <script>
+        const btnSubir = document.getElementById('btnSubir');
+
+        window.addEventListener('scroll', () => {
+            const visible = window.scrollY > 300;
+            btnSubir.classList.toggle('visible', visible);
+            document.body.classList.toggle('con-subir', visible);
+        }, { passive: true });
+
+        btnSubir.addEventListener('click', () => {
+            const wrap = document.getElementById('cats-wrap');
+            const enCategoria = !state.filter.query && grupoActivo() && wrap && wrap.style.display !== 'none';
+
+            if (enCategoria) {
+                wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        });
     </script>
+
+
 
     <!-- Modal de experiencia: se muestra al entrar a la app (si venía del login) o al tocar WhatsApp o llamar a un proveedor. -->
     <div id="modal-experiencia" class="mx-overlay" aria-hidden="true">
