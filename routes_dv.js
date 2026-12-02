@@ -591,11 +591,16 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
     });
 
     // Redirección corta a la ficha: /f/319 -> /directorio-vecinal.html?p=319
+    // app.get('/f/:id', (req, res) => {
+    //     console.log('HIT /f/', req.params.id);
+    //     const id = parseInt(req.params.id, 10);
+    //     if (!id) return res.redirect('/directorio-vecinal.html');
+    //     res.redirect(302, `/directorio-vecinal.html?p=${id}`);
+    // });
     app.get('/f/:id', (req, res) => {
-        console.log('HIT /f/', req.params.id);
-        const id = parseInt(req.params.id, 10);
-        if (!id) return res.redirect('/directorio-vecinal.html');
-        res.redirect(302, `/directorio-vecinal.html?p=${id}`);
+        const id = encodeURIComponent(req.params.id);
+        const c = /^[a-f0-9]{4,12}$/.test(String(req.query.c || '')) ? req.query.c : null;
+        res.redirect('/directorio-vecinal.html?p=' + id + (c ? '&c=' + c : ''));
     });
 
     // POST /api/dv/proveedores  (requiere dvAuth)
@@ -1650,7 +1655,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         }
     });
 
-    const EVENTOS_NAV = ['home', 'busqueda_texto', 'busqueda_voz', 'rubro', 'ficha', 'whatsapp', 'resena'];
+    const EVENTOS_NAV = ['home', 'busqueda_texto', 'busqueda_voz', 'rubro', 'categoria', 'ficha', 'whatsapp', 'resena'];
 
     // IP real (Cloudflare -> Railway)
     function dvIp(req) {
@@ -1675,9 +1680,9 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
     const IPS_EXCLUIDAS = (process.env.DV_IPS_EXCLUIDAS || '190.225.119.201')
         .split(',').map(s => s.trim()).filter(Boolean);
 
-    app.post('/api/dv/log-nav', dvAuthOpcional, async (req, res) => {
+    app.post('/api/dv/log-navAnterior', dvAuthOpcional, async (req, res) => {
         try {
-            const { evento, detalle, visitor_uuid } = req.body || {};
+            const { evento, detalle, visitor_uuid, } = req.body || {};
             if (!EVENTOS_NAV.includes(evento)) return res.status(400).json({ ok: false });
 
             const ip = dvIp(req);
@@ -1709,6 +1714,46 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             res.json({ ok: false });   // el log nunca debe romper la app
         }
     });
+
+    app.post('/api/dv/log-nav', dvAuthOpcional, async (req, res) => {
+        try {
+            const { evento, detalle, visitor_uuid, consulta } = req.body || {};
+            if (!EVENTOS_NAV.includes(evento)) return res.status(400).json({ ok: false });
+
+            const ip = dvIp(req);
+            const u = req.dvUserOpt;
+
+            // No registrar la actividad del administrador (por id) ni las IPs excluidas
+            if ((u && Number(u.id) === ID_ADMIN) || IPS_EXCLUIDAS.includes(ip)) {
+                return res.json({ ok: true, omitido: true });
+            }
+
+            const esVisitante = u ? 0 : 1;
+            const usuarioId = u ? (u.id || null) : null;
+            const usuario = u ? (u.nombre || u.email || ('user#' + u.id)) : dvIp(req);
+
+            const visitorUuid = UUID_RE.test(String(visitor_uuid || ''))
+                ? String(visitor_uuid).toLowerCase()
+                : null;
+
+            const consultaCodigo = /^[a-f0-9]{4,12}$/.test(String(consulta || ''))
+                ? String(consulta)
+                : null;
+
+            await pool.query(
+                `INSERT INTO db_log_navegacion
+                   (fecha_hora, usuario_id, usuario, es_visitante, visitor_uuid, evento, detalle, consulta_codigo)
+                     VALUES (DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR), ?, ?, ?, ?, ?, ?, ?)`,
+                [usuarioId, String(usuario).slice(0, 100), esVisitante, visitorUuid, evento,
+                    detalle ? String(detalle).slice(0, 255) : null, consultaCodigo]
+            );
+            res.json({ ok: true });
+        } catch (e) {
+            console.error('log-nav', e.message);
+            res.json({ ok: false });   // el log nunca debe romper la app
+        }
+    });
+
     // Consulta para admin (soloAdmin después de dvAuth)
     app.get('/api/dv/admin/log-nav', dvAuth, soloAdmin, async (req, res) => {
         try {
@@ -2015,6 +2060,69 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             console.error('GET /api/dv/categorias', e);
             return dvErr(res, 'No se pudieron cargar las categorías', 500);
         }
+    });
+
+
+    // const crypto = require('crypto');
+
+    // Crear consulta: devuelve el código para armar los links
+    app.post('/api/dv/consultas', dvAuth, soloAdmin, async (req, res) => {
+        try {
+            const { tipo, rubro_id, texto, contacto, proveedores } = req.body;
+            if (!Array.isArray(proveedores) || !proveedores.length) return dvErr(res, 'Faltan proveedores', 400);
+
+            const ids = proveedores.map(Number).filter(Boolean).join(',');
+            let codigo;
+            for (let i = 0; i < 5; i++) {
+                codigo = crypto.randomBytes(3).toString('hex');           // 6 caracteres
+                try {
+                    await pool.query(
+                        `INSERT INTO db_consultas (codigo, creado_en, tipo, rubro_id, texto_busqueda, contacto, proveedores_ids)
+           VALUES (?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR), ?, ?, ?, ?, ?)`,
+                        [codigo, tipo === 'busqueda' ? 'busqueda' : 'rubro', rubro_id || null,
+                            (texto || '').slice(0, 200) || null, (contacto || '').slice(0, 100) || null, ids]
+                    );
+                    return dvOk(res, { codigo });
+                } catch (e) {
+                    if (e.code !== 'ER_DUP_ENTRY') throw e;                 // si colisiona, reintenta
+                }
+            }
+            dvErr(res, 'No se pudo generar el código', 500);
+        } catch (e) { console.error(e); dvErr(res, 'Error', 500); }
+    });
+
+    // Marcar seguimiento / respuesta
+    app.patch('/api/dv/consultas/:id', dvAuth, soloAdmin, async (req, res) => {
+        try {
+            const { seguimiento_estado, respuesta } = req.body;
+            await pool.query(
+                `UPDATE db_consultas
+          SET seguimiento_estado = COALESCE(?, seguimiento_estado),
+              respuesta = COALESCE(?, respuesta),
+              seguimiento_en = IF(? = 'enviado', DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR), seguimiento_en)
+        WHERE id = ?`,
+                [seguimiento_estado || null, respuesta || null, seguimiento_estado || null, req.params.id]
+            );
+            dvOk(res, { ok: true });
+        } catch (e) { console.error(e); dvErr(res, 'Error', 500); }
+    });
+
+    // Listado con métricas desde el log
+    app.get('/api/dv/admin/consultas', dvAuth, soloAdmin, async (req, res) => {
+        try {
+            const [rows] = await pool.query(`
+      SELECT c.*,
+             COUNT(DISTINCT l.visitante)                          AS personas,
+             SUM(l.evento = 'ficha')                              AS vistas_ficha,
+             SUM(l.evento IN ('whatsapp','llamar'))               AS contactos,
+             MIN(l.fecha_hora)                                    AS primer_ingreso
+        FROM db_consultas c
+        LEFT JOIN db_log_navegacion l ON l.consulta_codigo = c.codigo
+       GROUP BY c.id
+       ORDER BY c.creado_en DESC
+       LIMIT 200`);
+            dvOk(res, rows);
+        } catch (e) { console.error(e); dvErr(res, 'Error', 500); }
     });
 
 };

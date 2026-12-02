@@ -2839,7 +2839,7 @@
         <div class="modal-box" id="compartirRubroBox">
             <h3 id="compartirRubroTitulo">Compartir rubro</h3>
 
-            <div class="compartirRubroScroll">
+            <div class="compartirRubroScroll" id="compartirRubroScroll">
                 <canvas id="compartirRubroCanvas" style="display:block; width:100%; border-radius:10px;"></canvas>
             </div>
 
@@ -3101,20 +3101,16 @@
 
     <!-- Funciones principales  -->
     <script>
-
         // ----------------------------------------------------------
         //  GUARD: requiere sesión (usuario logeado o visitante)
         // ----------------------------------------------------------
-        // (function () {
-        //     const token = sessionStorage.getItem('dv_token');
-        //     const user = sessionStorage.getItem('dv_user');
-
-        //     if (!token || !user) {
-        //         window.location.href = 'login_dv.html';
-        //     }
-        // })();
-
         (function () {
+            // Guardar el código de consulta antes de cualquier redirect
+            try {
+                const c = new URLSearchParams(location.search).get('c');
+                if (c && /^[a-f0-9]{4,12}$/.test(c)) sessionStorage.setItem('dv_consulta', c);
+            } catch (e) { }
+
             const token = sessionStorage.getItem('dv_token');
             const user = sessionStorage.getItem('dv_user');
 
@@ -3135,15 +3131,6 @@
 
         const ACCENTS = ["sage", "amber", "berry", "teal"];
 
-        // const state = {
-        //     providers: [],
-        //     categories: [],
-        //     filter: { query: "", rubro_id: null, sort: "rating" },
-        //     recommended: new Set(),
-        //     pendingRating: 0,
-        //     usuario: JSON.parse(sessionStorage.getItem("dv_user") || "null"),
-        // };
-
         const state = {
             providers: [],
             categories: [],                 // rubros (como siempre)
@@ -3154,14 +3141,12 @@
             usuario: JSON.parse(sessionStorage.getItem("dv_user") || "null"),
         };
 
-
         let ultimosMisProveedores = [];
         let ultimosComentarios = [];
 
         // ------------------------------------------------------------
         //  API helpers
         // ------------------------------------------------------------
-
         async function apiFetch(path, options = {}) {
             const token = sessionStorage.getItem("dv_token");
 
@@ -3226,7 +3211,6 @@
                 setLoading(false);
             }
         }
-
 
         async function loadProviders() {
             try {
@@ -3323,8 +3307,6 @@
                 `<div class="empty-state" style="color:var(--berry)">⚠ ${msg}</div>`;
         }
 
-
-
         // ------------------------------------------------------------
         //  Helpers de presentación
         // ------------------------------------------------------------
@@ -3393,14 +3375,6 @@
             return !!(user && token && user.id && user.id !== 9999);
         }
 
-        function limpiarSesionVencidaANTERIOR() {
-            sessionStorage.removeItem('dv_token');
-            sessionStorage.removeItem('dv_user');
-            try { localStorage.removeItem('dv_persist'); } catch (e) { }   // <-- NUEVO
-            // acá podés disparar tu función de refresco de header/menú si la tenés
-            // ej: actualizarHeaderUsuario();
-        }
-
         function limpiarSesionVencida() {
             sessionStorage.removeItem('dv_token');
             sessionStorage.removeItem('dv_user');
@@ -3409,11 +3383,6 @@
                 if (p && p.tipo === 'user') localStorage.removeItem('dv_persist');
             } catch (e) { }
         }
-
-
-        // punto de entrada único (lo llamás desde el submit de reseña Y de proveedor)
-        // Guarda temporalmente qué se estaba por publicar, para retomarlo tras confirmar datos de invitado
-        // let publicacionPendiente = null;  // 'resena' | 'proveedor'
 
         function intentarPublicar(tipo, payload) {
             if (esUsuarioAutenticado()) {
@@ -3424,7 +3393,6 @@
             document.getElementById('invitadoBarrioLote').value = '';
             document.getElementById('modalInvitado').style.display = 'flex';
         }
-
 
         // envío real, con manejo de SESION_VENCIDA
         async function enviarPublicacion(tipo, payload) {
@@ -3457,7 +3425,6 @@
 
             alert(data.error || 'No se pudo publicar');
         }
-
 
         // ------------------------------------------------------------
         //  Filtering & sorting (solo en memoria, el filtro por rubro
@@ -3518,7 +3485,6 @@
             }
 
         }
-
 
         /* ==== CAMBIO 3 · renderPills (reemplaza la función actual completa) ======= */
         function getCatsWrap() {
@@ -3756,7 +3722,6 @@
             );
         }
 
-
         // ------------------------------------------------------------
         //  Actualiza usuario
         // ------------------------------------------------------------
@@ -3875,7 +3840,6 @@
                 }
             });
 
-
         document.getElementById('btn-mis-proveedores').addEventListener('click', () => {
             document.getElementById('misProveedoresOverlay').style.display = 'flex';
             cargarMisProveedores();
@@ -3919,7 +3883,6 @@
                 console.error('Error cargando mis proveedores:', err);
             }
         }
-
 
         async function borrarMiProveedor(id) {
             if (!confirm('¿Eliminar este proveedor?')) return;
@@ -4379,7 +4342,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
         // ------------------------------------------------------------
         //  compartir rubro
         // ------------------------------------------------------------
-
         function truncarDescripcion(texto, maxLen) {
             if (!texto) return '';
             const limpio = texto.trim();
@@ -4410,6 +4372,10 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             document.getElementById('compartirRubroTitulo').textContent = `Compartir · ${rubroNombre}`;
             dibujarImagenRubro(rubroNombre, contactos);
             document.getElementById('compartirRubroFeedback').style.display = 'none';
+
+            const esAdmin = Number(state.usuario?.id) === 1;
+            document.getElementById('compartirRubroDescargar').style.display = esAdmin ? '' : 'none';
+            document.getElementById('compartirRubroScroll').style.display = esAdmin ? '' : 'none';
             document.getElementById('compartirRubroOverlay').style.display = 'flex';
         }
 
@@ -4522,8 +4488,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             ctx.textAlign = 'left';
         }
 
-
-        function armarMensajeTextoRubro() {
+        function armarMensajeTextoRubroAnterior() {
             const { rubroNombre, contactos } = getContactosRubroActual();
             const n = contactos.length;
             const plural = n === 1 ? '' : 's';
@@ -4547,7 +4512,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     return `▪️ *${c.nombre}*${vecino}- ${rating} (${opiniones}) \n` +
                         `${c.descripcion}\n` +
                         `📱 ${c.telefono}\n` +
-                        ` Si lo conocés, dejá tu opinión en su ficha:\n` +
+                        `🔗Si lo conocés, dejá tu opinión en su ficha: ${BASE_FICHA}${c.id} \n` +
                         `🔗 Ver ficha: ${BASE_FICHA}${c.id}`;
                 })
                 .join('\n\n');
@@ -4564,8 +4529,96 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 `entrevecinos-cc.com.ar`;
         }
 
+        async function crearConsultaRubro(rubroId, contactos) {
+            try {
+                console.log('[consulta] inicio, usuario:', state.usuario);
+                if (Number(state.usuario?.id) !== 1) { console.log('[consulta] no es admin, salgo'); return null; };   // solo vos generás consultas
+
+                const contacto = prompt('¿Quién preguntó? (nombre o teléfono, opcional)') || '';
+                const token = sessionStorage.getItem('dv_token');
+
+                const r = await fetch('/api/dv/consultas', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: 'Bearer ' + token
+                    },
+                    body: JSON.stringify({
+                        tipo: 'rubro',
+                        rubro_id: rubroId || null,
+                        contacto,
+                        proveedores: contactos.map(c => c.id)
+                    })
+                });
+                const data = await r.json();
+                console.log('[consulta] respuesta', r.status, data);
+                return data?.data?.codigo || null;   // dvOk envuelve en "data"
+            } catch (e) {
+                console.error('crearConsultaRubro', e);
+                return null;
+            }
+        }
+
+        async function armarMensajeTextoRubro() {
+            const { rubroNombre, contactos } = getContactosRubroActual();
+            const n = contactos.length;
+            const plural = n === 1 ? '' : 's';
+
+            const codigo = await crearConsultaRubro(state.filter.rubro_id, contactos);
+            const sufijo = codigo ? `?c=${codigo}` : '';
+
+            const lista = contactos
+                .map(c => {
+                    const BASE_FICHA = 'https://entrevecinos-cc.com.ar/f/';
+                    const vecino = c.esVecino ? ' 🏡 _Vecino_' : '';
+
+                    let opiniones;
+                    if (c.totalReviews === 0) {
+                        opiniones = 'sin opiniones';
+                    } else if (c.totalReviews === 1) {
+                        opiniones = '1 opinión';
+                    } else {
+                        opiniones = `${c.totalReviews} opiniones`;
+                    }
+
+                    const rating = c.totalReviews === 0 ? '' : `${c.calificacion} `;
+
+                    const lineaContacto = codigo
+                        ? `📱 Ver datos: ${BASE_FICHA}${c.id}${sufijo}\n`
+                        : `📱 ${c.telefono}\n` +
+                        `🔗 Si lo conocés, dejá tu opinión en su ficha: ${BASE_FICHA}${c.id}\n`;
+
+                    return `▪️ *${c.nombre}*${vecino}- ${rating} (${opiniones}) \n` +
+                        `${c.descripcion}\n` +
+                        lineaContacto;
+
+                    // return `▪️ *${c.nombre}*${vecino}- ${rating} (${opiniones}) \n` +
+                    //     `${c.descripcion}\n` +
+                    //     `📱 ${c.telefono}\n` +
+                    //     `🔗 Si lo conocés, dejá tu opinión en su ficha: ${BASE_FICHA}${c.id}${sufijo} \n`
+                    // `🔗 Ver ficha: ${BASE_FICHA}${c.id}${sufijo}`;
+                })
+                .join('\n\n');
+
+            const avisoSeguimiento = codigo
+                ? `💬 En unos días te escribo para saber cómo te fue.\n`
+                : '';
+
+            return `\n🏘️ *ENTREVECINOS-CC*\n\n` +
+                `🔎 *Rubro: ${rubroNombre}*\n` +
+                `━━━━━━━━━━━━━━\n` +
+                `¡Hola!, tenemos ${n} contacto${plural} recomendado${plural} por nuestros vecinos 👇\n\n` +
+                `${lista}\n\n` +
+                `━━━━━━━━━━━━━━\n` +
+                `⭐ ¿Contrataste alguno? *Contá tu experiencia* en la ficha del contacto.\n` +
+                `➕ ¿Conocés a otro que no está? *Sumalo vos mismo*, ¡nos ayuda a todos!\n` +
+                avisoSeguimiento +
+                `\n🌐 *Directorio completo:*\n` +
+                `entrevecinos-cc.com.ar`;
+        }
+
         async function copiarMensajeRubro() {
-            const mensaje = armarMensajeTextoRubro();
+            const mensaje = await armarMensajeTextoRubro();
             try {
                 await navigator.clipboard.writeText(mensaje);
             } catch (err) {
@@ -4633,7 +4686,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 backdrop.classList.remove('show');
             }, duracion);
         }
-
 
         // ------------------------------------------------------------
         //  compartir resultado filtrddo
@@ -4715,7 +4767,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             setTimeout(() => { feedback.style.display = 'none'; }, 3000);
         }
 
-
         (function () {
             const API_BASE =
                 window.location.hostname === "localhost"
@@ -4725,7 +4776,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             let items = [];
             let current = 0;
             let timer = null;
-
 
             async function cargarActividad() {
                 const bloque = document.getElementById("bloqueIncorporaciones");
@@ -5121,7 +5171,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             }
         }
 
-
         async function compartirProveedor(id) {
             const p = state.providers.find((x) => x.id === id);
             if (!p) return;
@@ -5268,10 +5317,14 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             }
         }
 
-        // ------------------------------------------------------------
-        //  helpers  de  logeo de navegación
-        // ------------------------------------------------------------
-        // Log de navegación: fire-and-forget, nunca bloquea ni tira errores
+        // Captura el código de consulta (?c=ab12) al cargar la página
+        // (function () {
+        //     try {
+        //         const c = new URLSearchParams(location.search).get('c');
+        //         if (c && /^[a-f0-9]{4,12}$/.test(c)) sessionStorage.setItem('dv_consulta', c);
+        //     } catch (e) { }
+        // })();
+
         function dvLog(evento, detalle) {
             try {
                 const user = JSON.parse(sessionStorage.getItem('dv_user') || 'null');
@@ -5283,7 +5336,12 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                         { 'Content-Type': 'application/json' },
                         token ? { Authorization: 'Bearer ' + token } : {}
                     ),
-                    body: JSON.stringify({ evento, detalle, visitor_uuid: getVisitorUuid() })
+                    body: JSON.stringify({
+                        evento,
+                        detalle,
+                        visitor_uuid: getVisitorUuid(),
+                        consulta: sessionStorage.getItem('dv_consulta') || undefined
+                    })
                 }).catch(() => { });
             } catch (e) { }
         }
@@ -5393,7 +5451,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             setTimeout(() => box.remove(), 7000);
         };
 
-
         // ------------------------------------------------------------
         //  Init
         // ------------------------------------------------------------
@@ -5401,7 +5458,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             // Mostrar usuario logueado en el header
 
             evAyuda.alIngresar()
-
 
             const storedUser = JSON.parse(
                 sessionStorage.getItem("dv_user") || "null",
@@ -5421,12 +5477,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             document
                 .getElementById("userBadge")
                 .addEventListener("click", () => openPerfil());
-
-            // document.getElementById("logoutBtn").addEventListener("click", () => {
-            //     sessionStorage.removeItem("dv_user");
-            //     sessionStorage.removeItem("dv_token");
-            //     window.location.href = "login_dv.html";
-            // });
 
             document.getElementById("logoutBtn").addEventListener("click", () => {
                 sessionStorage.removeItem("dv_user");
@@ -5483,34 +5533,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 registrarBusqueda(campoBusqueda.value);
             });
 
-
-            function aplicarFiltroAnterior(rubro_id, query, { desdeHistorial = false } = {}) {
-                state.filter.rubro_id = rubro_id || null;
-                state.filter.query = query || "";
-                document.getElementById("search").value = state.filter.query;
-                loadProviders();
-                renderPills();
-
-                if (desdeHistorial) return;
-
-                const hayFiltro = !!(state.filter.rubro_id || state.filter.query);
-                const estado = {
-                    vista: "filtro",
-                    rubro_id: state.filter.rubro_id,
-                    query: state.filter.query,
-                };
-
-                if (!hayFiltro) {
-                    history.replaceState({ vista: "base" }, "");
-                } else if (history.state?.vista === "filtro") {
-                    history.replaceState(estado, "");   // filtro sobre filtro: no apilar
-                } else {
-                    history.pushState(estado, "");      // primer filtro: nueva entrada
-                }
-            }
-
-
-
             /* ==== CAMBIO 4 · aplicarFiltro (reemplaza la función, dentro de init()) === */
             function aplicarFiltro(rubro_id, query, { desdeHistorial = false, grupo_id } = {}) {
                 state.filter.rubro_id = rubro_id || null;
@@ -5543,7 +5565,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             }
 
 
-
             // Pills de rubro
             document.getElementById("pills").addEventListener("click", (e) => {
                 const btn = e.target.closest(".pill");
@@ -5561,9 +5582,7 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 grid.focus({ preventScroll: true });
             });
 
-
-            /* ==== CAMBIO 5 · clicks en categorías y "Todas las categorías" ===========
-               Pegar justo DESPUÉS del bloque `document.getElementById("pills").addEventListener("click", ...)` */
+            /* ==== CAMBIO 5 · clicks en categorías y "Todas las categorías" =========== */
             getCatsWrap().addEventListener("click", (e) => {
                 const tile = e.target.closest("[data-grupo]");
                 if (tile) {
@@ -5588,8 +5607,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     else aplicarFiltro(null, "");
                 }
             });
-
-
 
             // Grid: abrir detalle, recomendar, editar o eliminar
             document.getElementById("grid").addEventListener("click", (e) => {
@@ -5698,7 +5715,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
 
                 });
 
-
             document.getElementById('shareRubroBtn').addEventListener('click', () => {
                 abrirModalCompartirRubro();
             });
@@ -5777,7 +5793,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     });
                 });
 
-
             // Envío de reseña
             document
                 .getElementById("modal-detail")
@@ -5817,17 +5832,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     }
                 });
 
-            // Botón "atras"
-            // window.addEventListener("popstate", (e) => {
-            //     const s = e.state;
-            //     if (s?.vista === "filtro") {
-            //         aplicarFiltro(s.rubro_id, s.query, { desdeHistorial: true });
-            //     } else {
-            //         aplicarFiltro(null, "", { desdeHistorial: true });
-            //     }
-            // });
-
-
             /* ==== CAMBIO 6 · popstate (reemplaza el listener "Botón atras") ========== */
             window.addEventListener("popstate", (e) => {
                 const s = e.state;
@@ -5837,8 +5841,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     aplicarFiltro(null, "", { desdeHistorial: true });
                 }
             });
-
-
 
             // Estado base al entrar a la sesión
             history.replaceState({ vista: "base" }, "");
@@ -5874,7 +5876,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     }
                 });
 
-
             // Sugerencia de nuevo rubro (delegado en main, igual que pills/grid)
             document.querySelector("main").addEventListener("click", (e) => {
                 if (e.target.id !== "rubroHintLink") return;
@@ -5900,26 +5901,8 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                 const id = Number(card.dataset.id);
                 const action = e.target.closest('[data-action]')?.dataset.action;
 
-                // if (action === 'open') openDetail(id);
-                // if (action === 'recommend') quickRecommend(id);
-                // if (action === 'editar-proveedor') editarProveedor(id);
-                // if (action === 'eliminar-proveedor') eliminarProveedor(id);
                 if (action === 'wa-proveedor') contactarWhatsapp(id);
                 if (action === 'llamar-proveedor') llamarProveedor(id);
-
-                // if (action === 'wa-proveedor') {
-                //     const p = state.providers.find(x => x.id === id);
-                //     if (!p?.telefono) return;
-                //     const tel = p.telefono.replace(/\D/g, ''); // solo dígitos
-                //     const mensaje = `Hola ${p.name}! Te contacto por EntreVecinos, vi tu perfil en el directorio.`;
-                //     window.open(`https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`, '_blank');
-                // }
-
-                // if (action === 'llamar-proveedor') {
-                //     const p = state.providers.find(x => x.id === id);
-                //     if (!p?.telefono) return;
-                //     window.location.href = `tel:${p.telefono}`;
-                // }
             });
 
             // Mostrar comentarios y proveedores de un usuario
@@ -5971,8 +5954,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
                     if (wrap) wrap.style.display = hayTexto ? 'none' : '';
                     document.getElementById('pills').style.display = hayTexto ? 'none' : '';
                 });
-
-
 
             });
 
@@ -6087,30 +6068,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
 
     <button id="btnSubir" aria-label="Volver arriba" title="Volver arriba">↑</button>
 
-    <!-- <script>
-        const btnSubir = document.getElementById('btnSubir');
-
-        window.addEventListener('scroll', () => {
-            btnSubir.classList.toggle('visible', window.scrollY > 300);
-        }, { passive: true });
-
-        btnSubir.addEventListener('click', () => {
-            const wrap = document.getElementById('cats-wrap');
-            const enCategoria = !state.filter.query && grupoActivo() && wrap && wrap.style.display !== 'none';
-
-            if (enCategoria) {
-                wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            } else {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-        });
-
-        window.addEventListener('scroll', () => {
-            const visible = window.scrollY > 300;
-            btnSubir.classList.toggle('visible', visible);
-            document.body.classList.toggle('con-subir', visible);
-        }, { passive: true });
-    </script> -->
 
     <script>
         const btnSubir = document.getElementById('btnSubir');
@@ -6134,7 +6091,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
     </script>
 
 
-
     <!-- Modal de experiencia: se muestra al entrar a la app (si venía del login) o al tocar WhatsApp o llamar a un proveedor. -->
     <div id="modal-experiencia" class="mx-overlay" aria-hidden="true">
         <div class="mx-box" role="dialog" aria-modal="true" aria-labelledby="mx-titulo">
@@ -6149,7 +6105,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             </div>
         </div>
     </div>
-
 
     <script>
         // Modal de experiencia: se muestra al entrar a la app (si venía del login) o al tocar WhatsApp o llamar a un proveedor.
@@ -6268,45 +6223,6 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
         })();
     </script>
 
-    <!-- <script>
-        (function () {
-            const FLAG = 'dv_exp_pendiente';
-
-            function mostrar() {
-                const modal = document.getElementById('modal-experiencia');
-                if (!modal) return false;           // esta página no tiene el modal: queda pendiente
-                modal.classList.add('activo');
-                modal.setAttribute('aria-hidden', 'false');
-                try { sessionStorage.removeItem(FLAG); } catch (e) { }
-                return true;
-            }
-
-            // Llamala cuando el login se completa (invitado o registrado)
-            window.dvModalExperienciaTrasLogin = function () {
-                try { sessionStorage.setItem(FLAG, '1'); } catch (e) { }
-                setTimeout(mostrar, 300);           // pequeño margen para que el directorio ya esté visible
-            };
-
-            function chequearPendiente() {
-                let pendiente = null;
-                try { pendiente = sessionStorage.getItem(FLAG); } catch (e) { }
-                if (pendiente) mostrar();
-            }
-
-            document.addEventListener('DOMContentLoaded', function () {
-                const modal = document.getElementById('modal-experiencia');
-                const btnContinuar = document.getElementById('mx-continuar');
-                if (!modal || !btnContinuar) return;
-
-                btnContinuar.addEventListener('click', function () {
-                    modal.classList.remove('activo');
-                    modal.setAttribute('aria-hidden', 'true');
-                });
-
-                chequearPendiente();                // caso: el login redirigió a esta página
-            });
-        })();
-    </script> -->
 </body>
 
 </html>
