@@ -1280,7 +1280,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
                     WHERE EXISTS (
                         SELECT 1
                         FROM db_proveedor_imagenes x
-                        WHERE x.subida_en >= NOW() - INTERVAL 7 DAY
+                        WHERE x.subida_en >= NOW() - INTERVAL 3 DAY
                     )
                     ORDER BY pi.subida_en DESC
                     LIMIT 20)
