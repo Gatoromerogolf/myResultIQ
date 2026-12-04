@@ -2105,6 +2105,42 @@
             animation: mxIn .2s ease-out;
         }
 
+        .mx-alt {
+            text-align: center;
+            border-top: 4px solid var(--color-primario, #2e7d5b);
+        }
+
+        .mx-alt .mx-icono {
+            width: 64px;
+            height: 64px;
+            margin: -48px auto 12px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--color-primario, #2e7d5b);
+            color: #fff;
+            font-size: 32px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+        }
+
+        .mx-alt h3 {
+            font-size: 1.35rem;
+            margin-bottom: 8px;
+        }
+
+        .mx-alt .mx-botones {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        .mx-btn-secundario {
+            background: transparent;
+            border: 1px solid #ccc;
+        }
+
+
+
         @keyframes mxIn {
             from {
                 opacity: 0;
@@ -3144,7 +3180,7 @@
         let ultimosMisProveedores = [];
         let ultimosComentarios = [];
 
-        // ------------------------------------------------------------
+        // shareSearchBtn------------------------------------------------------------
         //  API helpers
         // ------------------------------------------------------------
         async function apiFetch(path, options = {}) {
@@ -3228,8 +3264,6 @@
                     shareSearchBtn.style.display = 'inline-flex';
                     shareSearchBtn.dataset.query = state.filter.query.trim();
 
-                    // Modal de experiencia: solo si la búsqueda dio resultados
-                    // if (state.providers.length > 0) EVModalExperiencia.intentarMostrar();
                 } else {
                     shareSearchBtn.style.display = 'none';
                 }
@@ -4711,6 +4745,9 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             const n = contactos.length;
             const plural = n === 1 ? '' : 's';
 
+            const codigo = crearConsultaRubro(state.filter.rubro_id, contactos);
+            const sufijo = codigo ? `?c=${codigo}` : '';
+
             const lista = contactos
                 .map(c => {
                     const BASE_FICHA = 'https://entrevecinos-cc.com.ar/f/';
@@ -4729,16 +4766,15 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
 
                     return `▪️ *${c.nombre}*${vecino} - ${rating} (${opiniones}) \n` +
                         `${c.descripcion}\n` +
-                        `📱 ${c.telefono}\n` +
-                        ` Si lo conocés, dejá tu opinión en su ficha:\n` +
-                        `🔗 Ver ficha: ${BASE_FICHA}${c.id}`;
+                        // `📱 ${c.telefono}\n` +
+                        `🔗 Ver datos: ${BASE_FICHA}${c.id}`;
                 })
                 .join('\n\n');
 
             return `\n🏘️ *ENTREVECINOS-CC*\n\n` +
                 `🔎 *Resultados para búsqueda por "${query}"*` +
                 `━━━━━━━━━━━━━━\n` +
-                `${n} contacto${plural} recomendado${plural} por nuestros vecinos 👇\n\n` +
+                `¡Hola!, tenemos ${n} contacto${plural} recomendado${plural} por nuestros vecinos 👇\n\n` +
                 `${lista}\n\n` +
                 `━━━━━━━━━━━━━━\n` +
                 `⭐ ¿Contrataste alguno? *Contá tu experiencia* en la ficha del contacto.\n` +
@@ -6101,18 +6137,39 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             <p>Si vas a tomar un producto o servicio con un nuevo proveedor, esperamos después tus comentarios.</p>
             <p>¡Tu opinión aporta mucho valor.!</p>
             <div class="mx-botones">
-                <button class="mx-btn mx-btn-primario" id="mx-continuar">Continuar</button>
+                <button class="mx-btn mx-btn-primario mx-continuar">Continuar</button>
             </div>
         </div>
+
+        <div class="mx-box mx-alt" role="dialog" aria-modal="true" aria-labelledby="mx-titulo-2" hidden>
+            <div class="mx-icono"><i class="ti ti-users-group"></i></div>
+            <h3 id="mx-titulo-2">¿Conocés a alguien que trabaje bien?</h3>
+            <p>Recomendalo en EntreVecinos y ayudá a que otros vecinos lo encuentren.</p>
+            <div class="mx-botones">
+                <button class="mx-btn mx-btn-primario mx-continuar">Continuar</button>
+            </div>
+        </div>
+
+        <div class="mx-box mx-alt" role="dialog" aria-modal="true" aria-labelledby="mx-titulo-3" hidden>
+            <div class="mx-icono"><i class="ti ti-message-star"></i></div>
+            <h3 id="mx-titulo-3">¿Te resolvieron algo <span style="color: var(--berry);">(¡o no!)</span>?</h3>
+            <p>Calificá a los proveedores que usaste y ayudá a tus vecinos a elegir.</p>
+            <div class="mx-botones">
+                <button class="mx-btn mx-btn-primario mx-continuar">Continuar</button>
+            </div>
+        </div>
+
     </div>
+
+
 
     <script>
         // Modal de experiencia: se muestra al entrar a la app (si venía del login) o al tocar WhatsApp o llamar a un proveedor.
         document.addEventListener('DOMContentLoaded', function () {
             const modal = document.getElementById('modal-experiencia');
-            const btnContinuar = document.getElementById('mx-continuar');
-            if (!modal || !btnContinuar) {
-                console.warn('Modal de experiencia: falta #modal-experiencia o #mx-continuar en el HTML');
+            const botonesContinuar = modal ? modal.querySelectorAll('.mx-continuar') : [];
+            if (!modal || !botonesContinuar.length) {
+                console.warn('Modal de experiencia: falta #modal-experiencia o .mx-continuar en el HTML');
                 return;
             }
 
@@ -6124,12 +6181,22 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             let botonPendiente = null;
 
             function abrirModal() {
+                elegirMensaje();
                 modal.classList.add('activo');
                 modal.setAttribute('aria-hidden', 'false');
             }
             function cerrarModal() {
                 modal.classList.remove('activo');
                 modal.setAttribute('aria-hidden', 'true');
+            }
+
+            function elegirMensaje() {
+                const cajas = modal.querySelectorAll('.mx-box');
+                let ultimo = 0;
+                try { ultimo = Number(localStorage.getItem('mx-ultimo') || 0); } catch { }
+                const siguiente = (ultimo + 1) % cajas.length;
+                cajas.forEach((c, i) => c.hidden = i !== siguiente);
+                try { localStorage.setItem('mx-ultimo', siguiente); } catch { }
             }
 
             // 1) Al entrar a la app (bandera que deja el login)
@@ -6158,69 +6225,69 @@ ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
             }, true);
 
             // 3) Continuar: cierra el modal y, si había un contacto en espera, lo ejecuta
-            btnContinuar.addEventListener('click', function () {
+            botonesContinuar.forEach(b => b.addEventListener('click', function () {
                 cerrarModal();
                 if (!botonPendiente) return;      // venía del login: solo se cierra
                 const btn = botonPendiente;
                 botonPendiente = null;
                 btn.dataset.mxBypass = '1';
                 btn.click();                      // dentro del gesto del usuario: el navegador no bloquea la apertura de WhatsApp o el marcador
-            });
-        });
+            }));
+        })
     </script>
 
     <script>
-        (async function initResenasRotativo() {
-            const wrap = document.getElementById('resenas-rotativo');
-            const card = document.getElementById('rr-card');
-            const dots = document.getElementById('rr-dots');
-            if (!wrap) return;
+            (async function initResenasRotativo() {
+                const wrap = document.getElementById('resenas-rotativo');
+                const card = document.getElementById('rr-card');
+                const dots = document.getElementById('rr-dots');
+                if (!wrap) return;
 
-            const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+                const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+                    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-            let items = [];
-            try {
-                const r = await fetch('/api/dv/landing/ultimas-resenas');
-                const j = await r.json();
-                items = j.data || [];          // dvOk envuelve en data
-            } catch (e) { return; }
-            if (!items.length) return;
+                let items = [];
+                try {
+                    const r = await fetch('/api/dv/landing/ultimas-resenas');
+                    const j = await r.json();
+                    items = j.data || [];          // dvOk envuelve en data
+                } catch (e) { return; }
+                if (!items.length) return;
 
-            wrap.hidden = false;
-            dots.innerHTML = items.map((_, i) => `<button class="rr-dot" data-i="${i}" aria-label="Reseña ${i + 1}"></button>`).join('');
+                wrap.hidden = false;
+                dots.innerHTML = items.map((_, i) => `<button class="rr-dot" data-i="${i}" aria-label="Reseña ${i + 1}"></button>`).join('');
 
-            let idx = 0, timer;
+                let idx = 0, timer;
 
-            function pintar(i) {
-                const x = items[i];
-                card.innerHTML = `
+                function pintar(i) {
+                    const x = items[i];
+                    card.innerHTML = `
               <div class="rr-prov">${esc(x.proveedor)}</div>
               <div class="rr-rubro">${esc(x.rubro || '')}</div>
               <div class="rr-coment">“${esc(x.comentario)}”</div>
               <div class="rr-autor">— ${esc(x.autor || 'Vecino')}${x.barrio ? ' · ' + esc(x.barrio) : ''}${x.lote ? ' · Lote ' + esc(x.lote) : ''}</div>`;
-                dots.querySelectorAll('.rr-dot').forEach((d, k) => d.classList.toggle('on', k === i));
-            }
+                    dots.querySelectorAll('.rr-dot').forEach((d, k) => d.classList.toggle('on', k === i));
+                }
 
-            function ir(i) {
-                card.classList.add('rr-out');
-                setTimeout(() => { idx = i; pintar(idx); card.classList.remove('rr-out'); }, 400);
-            }
+                function ir(i) {
+                    card.classList.add('rr-out');
+                    setTimeout(() => { idx = i; pintar(idx); card.classList.remove('rr-out'); }, 400);
+                }
 
-            function arrancar() {
-                clearInterval(timer);
-                if (items.length > 1) timer = setInterval(() => ir((idx + 1) % items.length), 6000);
-            }
+                function arrancar() {
+                    clearInterval(timer);
+                    if (items.length > 1) timer = setInterval(() => ir((idx + 1) % items.length), 6000);
+                }
 
-            dots.addEventListener('click', e => {
-                const b = e.target.closest('.rr-dot'); if (!b) return;
-                ir(+b.dataset.i); arrancar();
-            });
-            card.addEventListener('mouseenter', () => clearInterval(timer));
-            card.addEventListener('mouseleave', arrancar);
+                dots.addEventListener('click', e => {
+                    const b = e.target.closest('.rr-dot'); if (!b) return;
+                    ir(+b.dataset.i); arrancar();
+                });
+                card.addEventListener('mouseenter', () => clearInterval(timer));
+                card.addEventListener('mouseleave', arrancar);
 
-            pintar(0); arrancar();
-        })();
+                pintar(0); arrancar();
+            })();
     </script>
 
 </body>
