@@ -1680,41 +1680,6 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
     const IPS_EXCLUIDAS = (process.env.DV_IPS_EXCLUIDAS || '190.225.119.201')
         .split(',').map(s => s.trim()).filter(Boolean);
 
-    app.post('/api/dv/log-navAnterior', dvAuthOpcional, async (req, res) => {
-        try {
-            const { evento, detalle, visitor_uuid, } = req.body || {};
-            if (!EVENTOS_NAV.includes(evento)) return res.status(400).json({ ok: false });
-
-            const ip = dvIp(req);
-            const u = req.dvUserOpt;
-
-            // No registrar la actividad del administrador (por id) ni las IPs excluidas
-            if ((u && Number(u.id) === ID_ADMIN) || IPS_EXCLUIDAS.includes(ip)) {
-                return res.json({ ok: true, omitido: true });
-            }
-
-            const esVisitante = u ? 0 : 1;
-            const usuarioId = u ? (u.id || null) : null;
-            const usuario = u ? (u.nombre || u.email || ('user#' + u.id)) : dvIp(req);
-
-            const visitorUuid = UUID_RE.test(String(visitor_uuid || ''))
-                ? String(visitor_uuid).toLowerCase()
-                : null;
-
-            await pool.query(
-                `INSERT INTO db_log_navegacion
-                   (fecha_hora, usuario_id, usuario, es_visitante, visitor_uuid, evento, detalle)
-                     VALUES (DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR), ?, ?, ?, ?, ?, ?)`,
-                [usuarioId, String(usuario).slice(0, 100), esVisitante, visitorUuid, evento,
-                    detalle ? String(detalle).slice(0, 255) : null]
-            );
-            res.json({ ok: true });
-        } catch (e) {
-            console.error('log-nav', e.message);
-            res.json({ ok: false });   // el log nunca debe romper la app
-        }
-    });
-
     app.post('/api/dv/log-nav', dvAuthOpcional, async (req, res) => {
         try {
             const { evento, detalle, visitor_uuid, consulta } = req.body || {};
