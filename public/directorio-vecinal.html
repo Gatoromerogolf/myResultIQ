@@ -2527,6 +2527,33 @@
                 transition: none;
             }
         }
+
+        .ficha-mapa {
+            margin: 14px 0;
+        }
+
+        .ficha-mapa-dir {
+            font-size: .95rem;
+            margin-bottom: 8px;
+            color: #333;
+        }
+
+        .btn-como-llegar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 10px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            background: #2e7d32;
+            color: #fff;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .btn-como-llegar:hover {
+            filter: brightness(1.08);
+        }
     </style>
 </head>
 
@@ -2712,6 +2739,17 @@
                     <input type="text" id="add-zone" name="zone" required
                         placeholder="Ej: Manzana 6, atiende todo el barrio" />
                 </div>
+
+                <div id="bloque-direccion" class="field" style="display:none">
+                    <label for="f-direccion">Dirección (calle, número y localidad)</label>
+                    <input type="text" id="f-direccion" maxlength="200" placeholder="Ej: Av. Siempreviva 742, Villa Rosa" />
+                    <label style="display:flex;gap:8px;align-items:center;margin-top:6px">
+                        <input type="checkbox" id="f-mostrar-direccion">
+                        Mostrar mi dirección y el mapa en la ficha
+                    </label>
+                    <small>Si no lo tildás, tu dirección no se muestra a nadie.</small>
+                </div>
+
                 <div class="field">
                     <label for="add-phone">Teléfono o contacto</label>
                     <input type="text" id="add-phone" name="phone" required placeholder="Ej: 11-2345-6789" />
@@ -3180,6 +3218,31 @@
         let ultimosMisProveedores = [];
         let ultimosComentarios = [];
 
+        const DV_CIUDAD_MAPA = 'Buenos Aires, Argentina';
+
+        function escHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => (
+                { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+            ));
+        }
+
+        function htmlMapaFicha(p) {
+            if (!p.direccion || !p.mostrarDireccion) return '';
+            const consulta = encodeURIComponent(p.direccion + ', ' + DV_CIUDAD_MAPA);
+            const src = 'https://www.google.com/maps?q=' + consulta + '&output=embed';
+            const linkComo = 'https://www.google.com/maps/dir/?api=1&destination=' + consulta;
+            return `
+                <div class="ficha-mapa">
+                <div class="ficha-mapa-dir"><i class="ti ti-map-pin"></i> ${escHtml(p.direccion)}</div>
+                <iframe src="${src}" width="100%" height="220" style="border:0;border-radius:12px"
+                        loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+                        title="Mapa de ${escHtml(p.nombre)}"></iframe>
+                <a class="btn-como-llegar" href="${linkComo}" target="_blank" rel="noopener">
+                    <i class="ti ti-route"></i> Cómo llegar
+                </a>
+                </div>`;
+        }
+
         // shareSearchBtn------------------------------------------------------------
         //  API helpers
         // ------------------------------------------------------------
@@ -3212,22 +3275,22 @@
         // ------------------------------------------------------------
         //  Carga inicial
         // ------------------------------------------------------------
-        async function loadAllAnterior() {
-            setLoading(true);
-            try {
-                const [cats, provs] = await Promise.all([
-                    apiFetch("/rubros"),
-                    apiFetch("/proveedores"),
-                ]);
-                state.categories = cats;
-                state.providers = provs.map(normalizeProvider);
-                render();
-            } catch (e) {
-                showError("No se pudo conectar con el servidor: " + e.message);
-            } finally {
-                setLoading(false);
-            }
-        }
+        // async function loadAllAnterior() {
+        //     setLoading(true);
+        //     try {
+        //         const [cats, provs] = await Promise.all([
+        //             apiFetch("/rubros"),
+        //             apiFetch("/proveedores"),
+        //         ]);
+        //         state.categories = cats;
+        //         state.providers = provs.map(normalizeProvider);
+        //         render();
+        //     } catch (e) {
+        //         showError("No se pudo conectar con el servidor: " + e.message);
+        //     } finally {
+        //         setLoading(false);
+        //     }
+        // }
         /* ==== CAMBIO 2 · loadAll (reemplaza la función actual) ==================== */
         async function loadAll() {
             setLoading(true);
@@ -3305,6 +3368,8 @@
                 rubro: p.rubro,
                 rubro_id: p.rubro_id,
                 zone: p.zona || "",
+                direccion: p.direccion || '',
+                mostrarDireccion: !!p.mostrar_direccion,
                 phone: p.telefono || "",
                 desc: p.descripcion || "",
                 sitio_web: p.sitio_web || "",
@@ -3327,6 +3392,19 @@
             const nombre = p.invitadoNombre?.trim() || "Usuario no autenticado";
             return p.invitadoBarrioLote?.trim() ? `${nombre} – (${p.invitadoBarrioLote.trim()})` : nombre;
         }
+
+        function actualizarBloqueDireccion() {
+            const rubroId = Number(document.getElementById("add-rubro").value);
+            const rubro = (state.categories || []).find((c) => Number(c.id) === rubroId);
+            const usa = !!rubro && Number(rubro.usa_direccion) === 1;
+            document.getElementById("bloque-direccion").style.display = usa ? "" : "none";
+            if (!usa) {
+                document.getElementById("f-direccion").value = "";
+                document.getElementById("f-mostrar-direccion").checked = false;
+            }
+        }
+        document.getElementById("add-rubro").addEventListener("change", actualizarBloqueDireccion);
+
         // ------------------------------------------------------------
         //  UI helpers
         // ------------------------------------------------------------
@@ -3696,6 +3774,7 @@
             sel.innerHTML = state.categories
                 .map((c) => `<option value="${c.id}">${c.nombre}</option>`)
                 .join("");
+            actualizarBloqueDireccion();
         }
 
         // ------------------------------------------------------------
@@ -4136,6 +4215,8 @@
                     : ""
                 }
 
+                ${htmlMapaFicha(p)}
+
                 <div class="gallery"> 
                     <div class="gallery-grid" id="gallery-grid-${id}" data-provider-id="${id}">
                     ${galleryThumbs}
@@ -4145,12 +4226,12 @@
                     <div id="gallery-upload-status" style="font-size:.8rem;color:var(--ink-soft);margin-top:.4rem;min-height:1.2rem;"></div>
                 </div>
 
-${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
-    <p class="card-zone">
-        Presentado por: <span>${p.presentadoPor}${p.presentadoPorBarrio ? ` - (${p.presentadoPorBarrio}${p.presentadoPorLote ? ` · Lote ${p.presentadoPorLote}` : ""})` : ""}</span>
-        ${badgeVerificacion(p.autenticado)}
-    </p>
-` : ''}
+                ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
+                    <p class="card-zone">
+                        Presentado por: <span>${p.presentadoPor}${p.presentadoPorBarrio ? ` - (${p.presentadoPorBarrio}${p.presentadoPorLote ? ` · Lote ${p.presentadoPorLote}` : ""})` : ""}</span>
+                        ${badgeVerificacion(p.autenticado)}
+                    </p>
+                ` : ''}
 
                 <hr class="divider-dashed">
 

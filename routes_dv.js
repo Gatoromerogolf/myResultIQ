@@ -11,12 +11,50 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
     const JWT_SECRET = process.env.JWT_SECRET || process.env.TOKEN_SECRET || 'cambiar-por-secreto-seguro';
     const APP_URL = process.env.FRONTEND_URL || process.env.APP_URL || 'http://localhost:3000';
     const SALT = 10; // mismo valor que usás en el resto de tu app
+    const DV_CIUDAD_MAPA = 'Buenos Aires, Argentina';
+
+    async function geocodificar(direccion) {
+        if (!direccion) return null;
+        try {
+            const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ar&q='
+                + encodeURIComponent(direccion + ', ' + DV_CIUDAD_MAPA);
+            const r = await fetch(url, {
+                headers: { 'User-Agent': 'EntreVecinos/1.0 (TU_MAIL_DE_CONTACTO)' },
+                signal: AbortSignal.timeout(5000)
+            });
+            if (!r.ok) return null;
+            const j = await r.json();
+            if (!j.length) return null;
+            return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
+        } catch (e) {
+            return null;
+        }
+    }
 
     // ----------------------------------------------------------
     //  Helpers locales (no pisan los del server principal)
     // ----------------------------------------------------------
     function dvOk(res, data) { res.json({ ok: true, data }); }
     function dvErr(res, msg, code = 500) { res.status(code).json({ ok: false, error: msg }); }
+
+    function limpiarDireccion(v) {
+        if (v === undefined || v === null) return null;
+        const s = String(v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        return s || null;
+    }
+
+    function filtrarDireccion(prov, req) {
+        let viewer = null;
+        const authHeader = req.headers.authorization;
+        if (authHeader) {
+            try { viewer = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET); } catch (e) { }
+        }
+        const esAdmin = !!viewer && viewer.rol === 'admin';
+        const esAutor = !!viewer && String(viewer.id) === String(prov.creado_por);
+        if (!prov.mostrar_direccion && !esAdmin && !esAutor) prov.direccion = '';
+        return prov;
+    }
+
 
     async function avisarNuevaResena({ provId, calificacion, comentario, autor, barrioLote }) {
         try {
@@ -486,7 +524,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
 
     app.get('/api/dv/rubros', async (req, res) => {
         try {
-            const [rows] = await pool.query('SELECT id, nombre, icono FROM db_rubros ORDER BY nombre');
+            const [rows] = await pool.query('SELECT id, nombre, icono, usa_direccion FROM db_rubros ORDER BY nombre');
             dvOk(res, rows);
         } catch (e) { dvErr(res, e.message); }
     });
@@ -516,7 +554,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             let sql = `
             SELECT
             p.id, p.nombre, p.zona, p.telefono, p.descripcion, p.tipo, p.creado_por, p.creado_en,
-            p.sitio_web, p.instagram,
+            p.sitio_web, p.instagram, p.direccion, p.mostrar_direccion,
             p.autenticado,
             COALESCE(u.nombre, p.invitado_nombre, 'Usuario no autenticado') AS presentado_por,
             COALESCE(u.barrio, p.invitado_barrio_lote) AS presentado_por_barrio,
@@ -573,14 +611,30 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
 
             const [rows] = await pool.query(sql, params);
 
-            const items = rows.map(r => ({
-                ...r,
-                primera_imagen: r.primera_imagen_id
-                    ? `${req.protocol}://${req.get('host')}/api/dv/imagen/${r.primera_imagen_id}`
-                    : null
-            }));
+            // Usuario opcional: si no hay token válido, se trata como visitante
+            let viewer = null;
+            const authHeader = req.headers.authorization;
+            if (authHeader) {
+                try {
+                    viewer = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
+                } catch (e) { /* visitante */ }
+            }
+            const esAdmin = !!viewer && viewer.rol === 'admin';   // ajustá a cómo marcás admin en el JWT
+
+            const items = rows.map(r => {
+                const esAutor = !!viewer && viewer.id && viewer.id === r.creado_por;
+                const puedeVerDireccion = r.mostrar_direccion || esAutor || esAdmin;
+                return {
+                    ...r,
+                    direccion: puedeVerDireccion ? (r.direccion || '') : '',
+                    primera_imagen: r.primera_imagen_id
+                        ? `${req.protocol}://${req.get('host')}/api/dv/imagen/${r.primera_imagen_id}`
+                        : null
+                };
+            });
 
             dvOk(res, items);
+
         } catch (error) {
             console.error("ERROR EN /proveedores:", error);
             res.status(500).json({
@@ -590,20 +644,14 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         }
     });
 
-    // Redirección corta a la ficha: /f/319 -> /directorio-vecinal.html?p=319
-    // app.get('/f/:id', (req, res) => {
-    //     console.log('HIT /f/', req.params.id);
-    //     const id = parseInt(req.params.id, 10);
-    //     if (!id) return res.redirect('/directorio-vecinal.html');
-    //     res.redirect(302, `/directorio-vecinal.html?p=${id}`);
-    // });
+
     app.get('/f/:id', (req, res) => {
         const id = encodeURIComponent(req.params.id);
         const c = /^[a-f0-9]{4,12}$/.test(String(req.query.c || '')) ? req.query.c : null;
         res.redirect('/directorio-vecinal.html?p=' + id + (c ? '&c=' + c : ''));
     });
 
-    // POST /api/dv/proveedores  (requiere dvAuth)
+    // POST crea proveedor /  (requiere dvAuth)
     app.post('/api/dv/proveedores', async (req, res) => {
         const { nombre, rubro_id, tipo = 'externo', zona = null,
             telefono = null, descripcion = null, images = [],
@@ -616,6 +664,8 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
 
         const sitio_web = limpiarSitioWeb(req.body.sitio_web);
         const instagram = limpiarInstagram(req.body.instagram);
+        const direccion = limpiarDireccion(req.body.direccion);
+        const mostrar_direccion = req.body.mostrarDireccion ? 1 : 0;
 
         // Resolver usuario desde el JWT si vino, sin exigirlo
         let usuarioId = null;
@@ -644,22 +694,15 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         try {
             await conn.beginTransaction();
 
-            // const [result] = await conn.query(
-            //     `INSERT INTO db_proveedores
-            //    (nombre, rubro_id, creado_por, autenticado, invitado_nombre, invitado_barrio_lote,
-            //     tipo, zona, telefono, descripcion, sitio_web, instagram)
-            //  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            //     [nombre.trim(), rubro_id, usuarioId, autenticado, nombreInvitado, barrioLoteInvitado,
-            //         tipo, zona, telefono, descripcion, sitio_web, instagram]
-            // );
-
             const [result] = await conn.query(
                 `INSERT INTO db_proveedores
-                (nombre, rubro_id, creado_por, autenticado, invitado_nombre, invitado_barrio_lote,
-                    tipo, zona, telefono, descripcion, sitio_web, instagram, creado_en)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR))`,
+                    (nombre, rubro_id, creado_por, autenticado, invitado_nombre, invitado_barrio_lote,
+                        tipo, zona, telefono, descripcion, sitio_web, instagram,
+                        direccion, mostrar_direccion, creado_en)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR))`,
                 [nombre.trim(), rubro_id, usuarioId, autenticado, nombreInvitado, barrioLoteInvitado,
-                    tipo, zona, telefono, descripcion, sitio_web, instagram]
+                    tipo, zona, telefono, descripcion, sitio_web, instagram,
+                    direccion, mostrar_direccion]
             );
 
             const proveedorId = result.insertId;
@@ -715,6 +758,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         return row ? row.creado_por : null;
     }
 
+    // actualizar proveedor (requiere dvAuth y ser autor o admin)
     app.put('/api/dv/proveedores/:id', dvAuth, bloquearVisitante, esAutorOAdmin(getPropietarioProveedor), async (req, res) => {
         const { nombre, rubro_id, tipo, zona = null, telefono = null, descripcion = null } = req.body;
 
@@ -729,9 +773,9 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         try {
             await pool.query(
                 `UPDATE db_proveedores
-             SET nombre = ?, rubro_id = ?, tipo = ?, zona = ?, telefono = ?, descripcion = ?, sitio_web = ?, instagram = ?
+             SET nombre = ?, rubro_id = ?, tipo = ?, zona = ?, telefono = ?, descripcion = ?, sitio_web = ?, instagram = ?, direccion = ?, mostrar_direccion = ?
              WHERE id = ?`,
-                [nombre.trim(), rubro_id, tipo || 'externo', zona, telefono, descripcion, sitio_web, instagram, req.params.id]
+                [nombre.trim(), rubro_id, tipo || 'externo', zona, telefono, descripcion, sitio_web, instagram, direccion, mostrar_direccion, req.params.id]
             );
             dvOk(res, { mensaje: 'Proveedor actualizado.' });
         } catch (e) {
@@ -2089,5 +2133,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
             dvOk(res, rows);
         } catch (e) { console.error(e); dvErr(res, 'Error', 500); }
     });
+
+
 
 };
