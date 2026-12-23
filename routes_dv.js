@@ -769,6 +769,8 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
 
         const sitio_web = limpiarSitioWeb(req.body.sitio_web);
         const instagram = limpiarInstagram(req.body.instagram);
+        const direccion = limpiarDireccion(req.body.direccion);
+        const mostrar_direccion = req.body.mostrarDireccion ? 1 : 0;
 
         try {
             await pool.query(
@@ -1699,7 +1701,7 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         }
     });
 
-    const EVENTOS_NAV = ['home', 'busqueda_texto', 'busqueda_voz', 'rubro', 'categoria', 'ficha', 'whatsapp', 'resena'];
+    const EVENTOS_NAV = ['home', 'busqueda_texto', 'busqueda_voz', 'rubro', 'categoria', 'ficha', 'whatsapp', 'resena', 'pedir_resena'];
 
     // IP real (Cloudflare -> Railway)
     function dvIp(req) {

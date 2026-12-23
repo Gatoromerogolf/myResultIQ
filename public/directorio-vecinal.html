@@ -2742,7 +2742,8 @@
 
                 <div id="bloque-direccion" class="field" style="display:none">
                     <label for="f-direccion">Dirección (calle, número y localidad)</label>
-                    <input type="text" id="f-direccion" maxlength="200" placeholder="Ej: Av. Siempreviva 742, Villa Rosa" />
+                    <input type="text" id="f-direccion" maxlength="200"
+                        placeholder="Ej: Av. Siempreviva 742, Villa Rosa" />
                     <label style="display:flex;gap:8px;align-items:center;margin-top:6px">
                         <input type="checkbox" id="f-mostrar-direccion">
                         Mostrar mi dirección y el mapa en la ficha
@@ -4078,9 +4079,6 @@
             }
         });
 
-        // ------------------------------------------------------------
-        //  Modal: detalle + reseñas
-        // ------------------------------------------------------------
         async function openDetail(id) {
             const p = state.providers.find((x) => x.id === id);
             if (!p) return;
@@ -4188,6 +4186,238 @@
                         <button class="btn-accion" id="btn-compartir" onclick="compartirProveedor(${p.id})">
                             <i class="ti ti-share"></i> Compartir
                         </button>
+                        ${esAdminDV() ? `<button class="btn-accion" id="btn-pedir-resena" onclick="pedirResena(${p.id})" title="Pedir reseña a un vecino">
+                            <i class="ti ti-message-star"></i> Pedir reseña
+                        </button>` : ''}
+                    </div>
+                    ` : ''}
+                </div>
+                <p>${p.desc || "Sin descripción todavía."}</p>
+
+                ${p.sitio_web || p.instagram
+                    ? `
+                <div class="proveedor-contactos">
+                    ${p.sitio_web
+                        ? `
+                    <a href="${p.sitio_web}" target="_blank" rel="noopener noreferrer" class="contacto-link" title="Sitio web">
+                        <i class="ti ti-world"></i> Sitio web
+                    </a>`
+                        : ""
+                    }
+                    ${p.instagram
+                        ? `
+                    <a href="https://instagram.com/${p.instagram}" target="_blank" rel="noopener noreferrer" class="contacto-link" title="Instagram">
+                        <i class="ti ti-brand-instagram"></i> @${p.instagram}
+                    </a>`
+                        : ""
+                    }
+                </div>
+                `
+                    : ""
+                }
+
+                ${htmlMapaFicha(p)}
+
+                <div class="gallery">
+                    <div class="gallery-grid" id="gallery-grid-${id}" data-provider-id="${id}">
+                    ${galleryThumbs}
+                    <button class="gallery-add" data-action="add-images" data-provider-id="${id}" title="Agregar imágenes">＋</button>
+                    </div>
+                    <input type="file" id="gallery-file-input" accept="image/*" multiple style="display:none">
+                    <div id="gallery-upload-status" style="font-size:.8rem;color:var(--ink-soft);margin-top:.4rem;min-height:1.2rem;"></div>
+                </div>
+
+                ${!/^\s*administrador\b/i.test(p.presentadoPor || '') ? `
+                    <p class="card-zone">
+                        Presentado por: <span>${p.presentadoPor}${p.presentadoPorBarrio ? ` - (${p.presentadoPorBarrio}${p.presentadoPorLote ? ` · Lote ${p.presentadoPorLote}` : ""})` : ""}</span>
+                        ${badgeVerificacion(p.autenticado)}
+                    </p>
+                ` : ''}
+
+                <hr class="divider-dashed">
+
+                <div class="stamp-row">
+                    <div class="stamp stamp--xxl stamp--${rep}">
+                    <strong>${p.avgRating > 0 ? p.avgRating.toFixed(1) : "—"}</strong>
+                    <small>de 5</small>
+                    </div>
+                    <div class="meta">
+                    <strong>${p.totalReviews} comentario${p.totalReviews === 1 ? "" : "s"}</strong>
+                    <span>Reputación calculada a partir de las reseñas de vecinos</span>
+                    </div>
+
+                </div>
+
+                <h3>Comentarios de vecinos</h3>
+                <div class="reviews-list">${reviewsHtml}</div>
+
+                <h3>Dejá tu comentario</h3>
+                <form id="review-form" data-id="${p.id}">
+
+                <div class="field">
+                <label>Tu calificación</label>
+                <div class="star-picker" id="star-picker" data-rating="0">
+                    <span class="star" data-value="1">★</span><span class="star" data-value="2">★</span><span class="star" data-value="3">★</span><span class="star" data-value="4">★</span><span class="star" data-value="5">★</span>
+                </div>
+                </div>
+                <div class="field">
+                <label for="review-workdate">Fecha en que se utilizó el servicio/producto</label>
+                <input type="date" id="review-workdate" name="workdate" max="${todayISO()}">
+                <span style="font-size:.75rem;color:var(--ink-soft);font-family:'JetBrains Mono',monospace;">Opcional</span>
+                </div>
+                <div class="field">
+                <label for="review-comment">Descripción del producto o servicio utilizado y comentarios</label>
+                <textarea id="review-comment" name="comment" rows="3" required placeholder="Contale a tus vecinos cómo te fue con este proveedor..."></textarea>
+                </div>
+                <button type="submit" class="submit-btn">Publicar comentario</button>
+            </form>
+            `;
+
+
+            state.pendingRating = 0;
+
+            const fileInput = modal.querySelector("#gallery-file-input");
+            modal
+                .querySelector("[data-action='add-images']")
+                .addEventListener("click", () => {
+                    fileInput.value = "";
+                    fileInput.click();
+                });
+
+            fileInput.addEventListener("change", async () => {
+                if (!fileInput.files.length) return;
+                const status = modal.querySelector("#gallery-upload-status");
+                status.textContent = "Subiendo imágenes…";
+                try {
+                    const urls = await readImagesAsDataURLs(fileInput.files);
+                    await apiFetch(`/proveedores/${id}/imagenes`, {
+                        method: "POST",
+                        body: JSON.stringify({ images: urls }),
+                    });
+                    p.images = [];
+                    status.textContent = "";
+                    openDetail(id);
+                } catch (e) {
+                    status.textContent = "⚠ Error al subir: " + e.message;
+                }
+            });
+
+            showModal("modal-detail");
+        }
+
+        // ------------------------------------------------------------
+        //  Modal: detalle + reseñas
+        // ------------------------------------------------------------
+        async function openDetailAnterior(id) {
+            const p = state.providers.find((x) => x.id === id);
+            if (!p) return;
+            dvLog('ficha', id + ' - ' + (p?.name || ''));
+
+            const token = sessionStorage.getItem("dv_token");
+            let currentUserName = "Anónimo";
+            if (token) {
+                try {
+                    const payload = JSON.parse(atob(token.split(".")[1]));
+                    currentUserName = payload.nombre || "Anónimo";
+                } catch (e) { }
+            }
+            state.currentUserName = currentUserName;
+
+            if (!p.reviews.length) {
+                try {
+                    const reviews = await apiFetch(`/proveedores/${id}/resenas`);
+                    p.reviews = reviews.map((r) => ({
+                        author: r.autor,
+                        authorBarrio: r.autor_barrio || "",
+                        authorLote: r.autor_lote || "",
+                        autenticado: !!r.autenticado,        // NUEVO
+                        rating: r.calificacion,
+                        comment: r.comentario,
+                        workdate: formatFecha(r.fecha_trabajo),
+                        date: formatFecha(r.fecha_publicacion),
+                    }));
+                } catch (e) { }
+            }
+
+            if (!p.images || !p.images.length) {
+                try {
+                    const imgs = await apiFetch(`/proveedores/${id}/imagenes`);
+                    p.images = imgs.map((i) => ({ id: i.id, src: i.imagen_b64 }));
+                } catch (e) {
+                    p.images = [];
+                }
+            }
+
+            const accent = accentFor(p.rubro);
+            const rep = reputationLevel(p.avgRating);
+            const alreadyRecommended = state.recommended.has(p.id);
+
+            const reviewsHtml = p.reviews.length
+                ? p.reviews
+                    .map(
+                        (r) => `
+                <div class="review">
+                <div class="review-head">
+                <strong>
+                    ${escapeHtml(r.author)}${r.authorBarrio ? ` - (${escapeHtml(r.authorBarrio)}${r.authorLote ? ` · Lote ${escapeHtml(r.authorLote)}` : ""})` : ""}
+                    ${badgeVerificacion(r.autenticado)}
+                </strong>
+                <span class="stars">${renderStars(r.rating)}</span>
+                </div>
+                <p>${escapeHtml(r.comment)}</p>
+                <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-top:.25rem;">
+                ${r.workdate ? `<time style="color:var(--teal)">🔧 Trabajo: ${r.workdate}</time>` : ""}
+                <time>📅 Publicado: ${r.date}</time>
+                </div>
+                </div>
+                `,
+                    )
+                    .join("")
+                : `<p class="no-reviews">Todavía no hay recomendaciones. ¡Sé el primero en dejar una!</p>`;
+
+            const userId =
+                JSON.parse(sessionStorage.getItem("dv_user") || "{}").id || null;
+
+            const galleryThumbs = (p.images || [])
+                .map(
+                    (img, i) => `
+                    <div class="gallery-thumb" data-action="view-image" data-src="${img.src}" data-index="${i}">
+                        <img src="${img.src}" alt="Imagen ${i + 1}" loading="lazy">
+                        ${userId === p.creadoPor
+                            ? `<button class="remove-img" data-action="delete-image" data-img-id="${img.id}" title="Eliminar" aria-label="Eliminar imagen">✕</button>`
+                            : ""
+                        }
+                    </div>
+                `,
+                )
+                .join("");
+
+            const modal = document.getElementById("modal-detail");
+
+            modal.innerHTML = `
+                <button class="modal-close" data-action="close" aria-label="Cerrar">✕</button>
+                <div class="tag-row">
+                    <span class="rubro-tag" style="background:var(--${accent})">${rubroIcon(p.rubro)}${p.rubro}</span>
+                    ${badgeTipo(p.tipo)}
+                </div>
+                <h2>${p.name}</h2>
+                <p class="card-zone">${p.zone}</p>
+                <div class="detalle-contacto-row">
+                    <h2 class="detalle-telefono">${p.phone || 'Sin teléfono cargado'}</h2>
+                    ${p.phone ? `
+                    <div class="detalle-contacto-botones">
+                        <button class="btn-icon btn-icon--lg" data-action="wa-proveedor-detalle" data-id="${p.id}" title="Contactar por WhatsApp">
+                            <i class="ti ti-brand-whatsapp" aria-hidden="true"></i>
+                        </button>
+                        <button class="btn-icon btn-icon--lg" data-action="llamar-proveedor-detalle" data-id="${p.id}" title="Llamar">
+                            <i class="ti ti-phone" aria-hidden="true"></i>
+                        </button>
+                        <button class="btn-accion" id="btn-compartir" onclick="compartirProveedor(${p.id})">
+                            <i class="ti ti-share"></i> Compartir
+                        </button>
+                        ${esAdmin ? `<button class="btn-ficha" id="btnPedirResena" title="Pedir reseña">
+                            <i class="ti ti-message-star"></i>
+                        </button>` : ''}
                     </div>
                     ` : ''}
                 </div>
@@ -4603,47 +4833,6 @@
             ctx.textAlign = 'left';
         }
 
-        function armarMensajeTextoRubroAnterior() {
-            const { rubroNombre, contactos } = getContactosRubroActual();
-            const n = contactos.length;
-            const plural = n === 1 ? '' : 's';
-
-            const lista = contactos
-                .map(c => {
-                    const BASE_FICHA = 'https://entrevecinos-cc.com.ar/f/';
-                    const vecino = c.esVecino ? ' 🏡 _Vecino_' : '';
-
-                    let opiniones;
-                    if (c.totalReviews === 0) {
-                        opiniones = 'sin opiniones';
-                    } else if (c.totalReviews === 1) {
-                        opiniones = '1 opinión';
-                    } else {
-                        opiniones = `${c.totalReviews} opiniones`;
-                    }
-
-                    const rating = c.totalReviews === 0 ? '' : `${c.calificacion} `;
-
-                    return `▪️ *${c.nombre}*${vecino}- ${rating} (${opiniones}) \n` +
-                        `${c.descripcion}\n` +
-                        `📱 ${c.telefono}\n` +
-                        `🔗Si lo conocés, dejá tu opinión en su ficha: ${BASE_FICHA}${c.id} \n` +
-                        `🔗 Ver ficha: ${BASE_FICHA}${c.id}`;
-                })
-                .join('\n\n');
-
-            return `\n🏘️ *ENTREVECINOS-CC*\n\n` +
-                `🔎 *Rubro: ${rubroNombre}*\n` +
-                `━━━━━━━━━━━━━━\n` +
-                `${n} contacto${plural} recomendado${plural} por nuestros vecinos 👇\n\n` +
-                `${lista}\n\n` +
-                `━━━━━━━━━━━━━━\n` +
-                `⭐ ¿Contrataste alguno? *Contá tu experiencia* en la ficha del contacto.\n` +
-                `➕ ¿Conocés a otro que no está? *Sumalo vos mismo*, ¡nos ayuda a todos!\n\n` +
-                `🌐 *Directorio completo:*\n` +
-                `entrevecinos-cc.com.ar`;
-        }
-
         async function crearConsultaRubro(rubroId, contactos) {
             try {
                 console.log('[consulta] inicio, usuario:', state.usuario);
@@ -4751,6 +4940,39 @@
             const feedback = document.getElementById('compartirRubroFeedback');
             feedback.style.display = 'block';
             setTimeout(() => { feedback.style.display = 'none'; }, 3000);
+        }
+
+        function esAdminDV() {
+            return Number(state.usuario?.id) === 1;
+        }
+
+        function armarMensajePedirResena(p, vecino) {
+            const link = `https://entrevecinos-cc.com.ar/f/${p.id}`;
+            // Pone mayúscula inicial a cada palabra: "juan prez" → "Juan Prez"
+            const nombreVecino = vecino
+                ? vecino.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase())
+                : '';
+            const saludo = nombreVecino ? `Hola *${nombreVecino}* 👋` : 'Hola 👋';
+            return `${saludo}\n\n` +
+                `Ya que conocés a *${p.name}*, sería muy bueno que compartas tu experiencia ` +
+                `dejando un comentario en su ficha. Así queda siempre disponible para otros vecinos 🏡\n\n` +
+                `👉 ${link}\n\n` +
+                `Solo tenés que tocar el link y escribir tu comentario, te lleva un minuto. ¡Gracias! 🙌`;
+        }
+
+        async function pedirResena(id) {
+            const p = state.providers.find((x) => x.id === id);
+            if (!p) return;
+            const vecino = (prompt('¿Cómo se llama el vecino? (opcional)') || '').trim();
+            console.log('pedirResena de id', p.id, 'nombre:', p.name, 'vecino:', vecino);
+            const texto = armarMensajePedirResena(p, vecino);
+            try {
+                await navigator.clipboard.writeText(texto);
+                alert('Mensaje copiado. Pegalo en WhatsApp.');
+            } catch (e) {
+                prompt('Copiá este mensaje:', texto); // fallback si el portapapeles no está disponible
+            }
+            if (typeof dvLog === 'function') dvLog('pedir_resena', String(p.id));
         }
 
         function descargarImagenRubro() {
@@ -4996,6 +5218,11 @@
             form.sitio_web.value = p.sitio_web || "";
             form.instagram.value = p.instagram || "";
 
+            // Dirección: primero evaluar si el rubro la usa, después cargar los valores
+            actualizarBloqueDireccion();
+            document.getElementById("f-direccion").value = p.direccion || "";
+            document.getElementById("f-mostrar-direccion").checked = !!p.mostrarDireccion;
+
             form.querySelector(".submit-btn").textContent = "Guardar cambios";
             document.querySelector("#modal-add h2").textContent = "Editar proveedor";
 
@@ -5188,6 +5415,8 @@
                 descripcion: form.desc.value.trim(),
                 sitio_web: form.sitio_web.value.trim(),
                 instagram: form.instagram.value.trim(),
+                direccion: document.getElementById("f-direccion").value.trim(),
+                mostrarDireccion: document.getElementById("f-mostrar-direccion").checked,
                 images: pendingNewImages,
             };
 
@@ -5210,6 +5439,7 @@
                 }
 
                 form.reset();
+                actualizarBloqueDireccion();
                 pendingNewImages = [];
                 editandoProveedorId = null;
                 form.querySelector(".submit-btn").textContent = "Agregar al directorio";
@@ -5318,7 +5548,7 @@
 
             const lineas = [
                 `Registrado en EntreVecinos:\n
-        *${p.name}*\n`,
+                    *${p.name}*\n`,
                 p.rubro && `📌 ${p.rubro}`,
                 p.phone && `📞 ${p.phone}`,
                 p.desc && `\n${p.desc}`,
@@ -5399,6 +5629,7 @@
             await navigator.clipboard.writeText(texto);
             mostrarToast('Texto copiado', 'Pegalo en WhatsApp.');
         }
+
 
         function compartirResultadosFiltrados(proveedores, textoBusqueda) {
             if (!proveedores.length) return;
