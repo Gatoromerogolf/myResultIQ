@@ -2554,6 +2554,101 @@
         .btn-como-llegar:hover {
             filter: brightness(1.08);
         }
+
+        .atajos {
+            margin: 1rem 0;
+            padding: 1rem;
+            border-radius: 12px;
+            background: #e3efe6;
+        }
+
+        .atajos h3 {
+            margin: 0 0 .6rem;
+            font-size: 1rem;
+        }
+
+        .atajos-lista {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+        }
+
+        .atajos-lista button {
+            padding: .6rem 1rem;
+            border: 1px solid var(--sage);
+            border-radius: 999px;
+            background: #fff;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .seg-card {
+            position: relative;
+            margin: 1rem 0;
+            padding: 1rem 2.5rem 1rem 1rem;
+            background: #fff;
+            border: 1px solid var(--sage);
+            border-radius: 12px;
+        }
+
+        .seg-x {
+            position: absolute;
+            top: .5rem;
+            right: .6rem;
+            border: 0;
+            background: none;
+            font-size: 1.3rem;
+            cursor: pointer;
+        }
+
+        .seg-opciones {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .5rem;
+        }
+
+        .seg-opciones button {
+            padding: .6rem 1rem;
+            border: 1px solid var(--sage);
+            border-radius: 999px;
+            background: #fff;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        .seg-opciones {
+            margin-bottom: .5rem;
+            align-items: center;
+        }
+
+        .seg-opciones[hidden] {
+            display: none;
+        }
+
+
+        .seg-card form:not([hidden]) {
+            display: grid;
+            gap: .5rem;
+        }
+
+        .seg-card input {
+            padding: .6rem;
+            font: inherit;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+        }
+
+        .seg-estrellas button {
+            border: 0;
+            background: none;
+            font-size: 1.8rem;
+            color: #ccc;
+            cursor: pointer;
+        }
+
+        .seg-estrellas button.on {
+            color: #e6a700;
+        }
     </style>
 </head>
 
@@ -2624,7 +2719,7 @@
     </header>
 
     <main>
-        <div class="fila-secciones">
+        <!-- <div class="fila-secciones">
 
             <div class="col-bloque" id="bloqueIncorporaciones">
                 <h3 class="bloque-titulo rr-titulo">Últimas incorporaciones</h3>
@@ -2642,10 +2737,11 @@
                 </section>
             </div>
 
-        </div>
+        </div> -->
 
         <div class="controls">
             <div class="search-wrap">
+                <h2 class="cat-titulo-seccion">¿Qué estás buscando?</h2>
                 <input type="text" id="search" class="search-box" placeholder="Buscar por nombre, rubro o descripción…"
                     aria-label="Buscar proveedor" />
 
@@ -2661,6 +2757,17 @@
                 </div>
             </div>
         </div>
+
+        <section class="atajos" aria-labelledby="atajosTitulo">
+            <h3 id="atajosTitulo">☀️ Para este verano</h3>
+            <div class="atajos-lista">
+                <button type="button" data-q="Pileta">Piletas</button>
+                <button type="button" data-q="Aire Acondicionado">Aire acondicionado</button>
+                <button type="button" data-q="Jardin">Jardinería</button>
+                <button type="button" data-q="Lavado de autos">Lavado de autos</button>
+                <button type="button" data-q="Costura">Costura y confección</button>
+            </div>
+        </section>
 
         <div class="pills" id="pills"></div>
 
@@ -2685,6 +2792,28 @@
         </p>
 
         <div class="grid" id="grid"></div>
+
+        <hr>
+        
+        <div class="fila-secciones">
+
+            <div class="col-bloque" id="bloqueIncorporaciones">
+                <h3 class="bloque-titulo rr-titulo">Últimas incorporaciones</h3>
+                <section class="activity-ticker" id="activityTicker" aria-label="Actividad reciente">
+                    <div class="activity-ticker-slide" id="activitySlide"></div>
+                    <div class="activity-ticker-dots" id="activityDots"></div>
+                </section>
+            </div>
+
+            <div class="col-bloque">
+                <h3 class="bloque-titulo rr-titulo">Agradecemos a los vecinos que comparten su experiencia</h3>
+                <section id="resenas-rotativo" class="rr-wrap" hidden>
+                    <div class="rr-card" id="rr-card" aria-live="polite"></div>
+                    <div class="rr-dots" id="rr-dots"></div>
+                </section>
+            </div>
+
+        </div>
 
         <!-- ========== MODAL recomendacion ========== -->
         <div class="ev-overlay" id="modalExperiencia" role="dialog" aria-modal="true" aria-labelledby="ev-titulo">
@@ -3195,6 +3324,113 @@
             }
         })();
 
+
+        async function mostrarSeguimiento() {
+            const uuid = localStorage.getItem('dv_visitor_uuid'); // ← ajustar
+            if (!uuid) return;
+            try {
+                const r = await apiFetch(`/seguimiento/pendiente?visitor_uuid=${uuid}`);
+                const p = r && 'data' in r ? r.data : r;
+                if (!p) return;
+
+                const user = JSON.parse(sessionStorage.getItem('dv_user') || 'null');
+                const esInvitado = !user || user.id === 9999;
+                const card = document.createElement('section');
+                card.className = 'seg-card';
+                card.innerHTML = `
+            <button type="button" class="seg-x" aria-label="Cerrar">×</button>
+            <p>${Number(p.contacto)
+                        ? 'Hace unos días buscaste contactar a <strong class="seg-nombre"></strong>. ¿Cómo te fue?'
+                        : 'Hace unos días viste la ficha de <strong class="seg-nombre"></strong>. ¿Llegaste a contactarte?'}</p>
+            <div class="seg-opciones">
+                <button type="button" data-r="contrato">Sí, me resolvió</button>
+                <button type="button" data-r="hablo">Hablamos, pero no avanzamos</button>
+                <button type="button" data-r="solo_miraba">Solo estaba mirando</button>
+            </div>
+            <div class="seg-opciones seg-espera">
+                <button type="button" class="seg-todavia">Todavía no recibí el servicio</button>
+            </div>
+            <div class="seg-opciones seg-plazos" hidden>
+                <span>¿Cuándo te pregunto?</span>
+                <button type="button" data-dias="3">En 3 días</button>
+                <button type="button" data-dias="7">En una semana</button>
+                <button type="button" data-dias="15">En 15 días</button>
+            </div>
+            <form hidden>
+                <div class="seg-estrellas">
+                    ${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-label="${n} estrellas">★</button>`).join('')}
+                </div>
+                <input name="comentario" maxlength="140" placeholder="Comentario (opcional)">
+                ${esInvitado ? `
+                    <input name="nombre" maxlength="150" placeholder="Tu nombre (opcional, pero le da más seriedad a la opinión)">
+                    <input name="barrio" maxlength="150" placeholder="Barrio / lote (opcional)">` : ''}
+                <button type="submit" disabled>Publicar</button>
+            </form>`;
+                card.querySelector('.seg-nombre').textContent = p.nombre;
+                document.querySelector('main').prepend(card);
+
+                const responder = (respuesta, dias) => apiFetch('/seguimiento/responder', {
+                    method: 'POST',
+                    body: JSON.stringify({ visitor_uuid: uuid, proveedor_id: p.proveedor_id, respuesta, dias })
+                }).catch(() => { });
+
+                const gracias = () => {
+                    card.textContent = '¡Gracias! 🙌';
+                    setTimeout(() => card.remove(), 2500);
+                };
+                const form = card.querySelector('form');
+                let rating = 0;
+
+                card.querySelector('.seg-todavia').onclick = () => {
+                    card.querySelectorAll('.seg-opciones').forEach(d => d.hidden = true);
+                    card.querySelector('.seg-plazos').hidden = false;
+                };
+                card.querySelectorAll('[data-dias]').forEach(b => b.onclick = () => {
+                    responder('todavia', Number(b.dataset.dias));
+                    gracias();
+                });
+
+
+                card.querySelector('.seg-x').onclick = () => { responder('cerro'); card.remove(); };
+                card.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+                    responder(b.dataset.r);
+                    if (b.dataset.r !== 'contrato') return gracias();
+                    card.querySelectorAll('.seg-opciones').forEach(d => d.hidden = true);
+                    form.hidden = false;
+                });
+                card.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+                    rating = Number(b.dataset.n);
+                    card.querySelectorAll('[data-n]').forEach(s =>
+                        s.classList.toggle('on', Number(s.dataset.n) <= rating));
+                    form.querySelector('[type=submit]').disabled = false;
+                });
+                form.onsubmit = async e => {
+                    e.preventDefault();
+                    const btn = form.querySelector('[type=submit]');
+                    btn.disabled = true;
+                    try {
+                        await apiFetch(`/proveedores/${p.proveedor_id}/resenas`, {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                calificacion: rating,
+                                comentario: form.elements.comentario.value,
+                                invitado_nombre: form.elements.nombre?.value,
+                                invitado_barrio_lote: form.elements.barrio?.value,
+                                origen: 'seguimiento'
+                            })
+                        });
+                        dvLog('resena', p.proveedor_id + ' - ' + p.nombre);
+                        gracias();
+                        loadProviders();
+                    } catch (err) {
+                        alert('No se pudo guardar: ' + err.message);
+                        btn.disabled = false;
+                    }
+                };
+            } catch (e) { console.warn('seguimiento', e.message); }
+        }
+
+
         // ------------------------------------------------------------
         //  Config — cambiá el puerto si tu servidor corre en otro
         // ------------------------------------------------------------
@@ -3335,6 +3571,8 @@
                 showError(e.message);
             }
         }
+
+        mostrarSeguimiento();
 
         async function eliminarProveedor(id) {
             const p = state.providers.find((x) => x.id === id);
@@ -3652,15 +3890,15 @@
                     wrap.style.display = "";
                     pills.innerHTML = "";
                     wrap.innerHTML =
-                        `<h2 class="cat-titulo-seccion">¿Qué estás buscando?</h2>
-                 <div class="cat-grid">` +
+                        `<h2 class="cat-titulo-seccion">Visitá las distintas categorías:</h2>
+                        <div class="cat-grid">` +
                         state.grupos.map((c) => `
-                    <button type="button" class="cat-card" data-grupo="${c.id}">
-                        <i class="ti ${escapeHtml(c.icono || "ti-category")} cat-icono" aria-hidden="true"></i>
-                        <span class="cat-nombre">${escapeHtml(c.nombre)}</span>
-                        <span class="cat-sub">${escapeHtml(c.subtitulo || "")}</span>
-                        <span class="cat-count">${c.fichas} ficha${c.fichas === 1 ? "" : "s"}</span>
-                    </button>`).join("") +
+                        <button type="button" class="cat-card" data-grupo="${c.id}">
+                            <i class="ti ${escapeHtml(c.icono || "ti-category")} cat-icono" aria-hidden="true"></i>
+                            <span class="cat-nombre">${escapeHtml(c.nombre)}</span>
+                            <span class="cat-sub">${escapeHtml(c.subtitulo || "")}</span>
+                            <span class="cat-count">${c.fichas} ficha${c.fichas === 1 ? "" : "s"}</span>
+                        </button>`).join("") +
                         `</div>`;
                     ultimoGrupoRender = null;
                 } else {
@@ -6600,6 +6838,17 @@
 
                 pintar(0); arrancar();
             })();
+    </script>
+
+    <script>
+        document.querySelectorAll('.atajos-lista button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const search = document.getElementById('search');
+                search.value = btn.dataset.q;
+                search.dispatchEvent(new Event('input', { bubbles: true }));
+                search.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        })
     </script>
 
 </body>

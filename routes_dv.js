@@ -927,7 +927,9 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
 
     app.post('/api/dv/proveedores/:id/resenas', async (req, res) => {
         const { calificacion, comentario, fecha_trabajo = null, invitado_nombre, invitado_barrio_lote } = req.body;
-        if (!comentario?.trim()) return dvErr(res, 'El comentario es obligatorio.', 400);
+        const origen = req.body.origen === 'seguimiento' ? 'seguimiento' : 'ficha';
+        const texto = (comentario || '').trim();
+        if (!texto && origen === 'ficha') return dvErr(res, 'El comentario es obligatorio.', 400);
         if (!calificacion || calificacion < 1 || calificacion > 5)
             return dvErr(res, 'La calificación debe ser entre 1 y 5.', 400);
 
@@ -959,17 +961,17 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         try {
             const [result] = await pool.query(
                 `INSERT INTO db_resenas
-               (proveedor_id, usuario_id, autenticado, invitado_nombre, invitado_barrio_lote,
-                calificacion, comentario, fecha_trabajo, fecha_publicacion)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_DATE)`,
+                    (proveedor_id, usuario_id, autenticado, invitado_nombre, invitado_barrio_lote,
+                        calificacion, comentario, fecha_trabajo, fecha_publicacion, origen)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_DATE, ?)`,
                 [req.params.id, usuarioId, autenticado, nombreInvitado, barrioLoteInvitado,
-                    calificacion, comentario.trim(), fecha_trabajo || null]
+                    calificacion, texto, fecha_trabajo || null, origen]
             );
 
             avisarNuevaResena({                       // <- nueva, sin await
                 provId: Number(req.params.id),
                 calificacion,
-                comentario: comentario.trim(),
+                comentario: texto,
                 autor: nombreAutor || nombreInvitado || (autenticado ? 'Usuario registrado #' + usuarioId : 'Anónimo'),
                 barrioLote: barrioLoteInvitado,
             });
@@ -1781,6 +1783,142 @@ module.exports = function registerDVRoutes(app, pool, bcrypt, crypto, sendMail) 
         ORDER BY fecha_hora DESC LIMIT 1000`, p);
             dvOk(res, rows);
         } catch (e) { dvErr(res, e); }
+    });
+
+
+    const AHORA_AR = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL -3 HOUR)';
+
+    app.get('/api/dv/seguimiento/pendiente', dvAuthOpcional, async (req, res) => {
+        const uuid = String(req.query.visitor_uuid || '').toLowerCase();
+        if (!UUID_RE.test(uuid)) return dvOk(res, null);
+        try {
+            // Como máximo una tarjeta por día
+            const [[hoy]] = await pool.query(
+                `SELECT COUNT(*) AS n FROM db_seguimiento
+              WHERE visitor_uuid = ? AND fecha_pregunta > ${AHORA_AR} - INTERVAL 1 DAY`, [uuid]);
+            if (hoy.n > 0) return dvOk(res, null);
+
+            // Primero, una pregunta que haya quedado sin respuesta
+            const [[previa]] = await pool.query(
+                `SELECT p.id AS proveedor_id, p.nombre,
+                    EXISTS (SELECT 1 FROM db_log_navegacion l
+                             WHERE l.visitor_uuid = s.visitor_uuid AND l.evento IN ('whatsapp', 'llamar')
+                               AND CAST(SUBSTRING_INDEX(l.detalle, ' - ', 1) AS UNSIGNED) = p.id) AS contacto
+               FROM db_seguimiento s
+               JOIN db_proveedores p ON p.id = s.proveedor_id AND p.activo = 1
+              WHERE s.visitor_uuid = ? AND s.respuesta IS NULL AND s.cierres < 2 AND s.veces < 4
+                AND (s.preguntar_desde IS NULL OR s.preguntar_desde <= ${AHORA_AR})
+                AND NOT EXISTS (SELECT 1 FROM db_log_navegacion r
+                      WHERE r.visitor_uuid = s.visitor_uuid AND r.evento = 'resena'
+                        AND CAST(SUBSTRING_INDEX(r.detalle, ' - ', 1) AS UNSIGNED) = p.id)
+              ORDER BY s.fecha_pregunta LIMIT 1`, [uuid]);
+            if (previa) {
+                await pool.query(
+                    `UPDATE db_seguimiento SET veces = veces + 1, fecha_pregunta = ${AHORA_AR}
+                  WHERE visitor_uuid = ? AND proveedor_id = ?`, [uuid, previa.proveedor_id]);
+                return dvOk(res, previa);
+            }
+
+            // Si no hay pendientes, buscar una nueva
+            const [[pend]] = await pool.query(
+                `SELECT p.id AS proveedor_id, p.nombre,
+                    MAX(l.evento <> 'ficha') AS contacto
+               FROM db_log_navegacion l
+               JOIN db_proveedores p
+                 ON p.id = CAST(SUBSTRING_INDEX(l.detalle, ' - ', 1) AS UNSIGNED) AND p.activo = 1
+              WHERE l.visitor_uuid = ? AND l.evento IN ('ficha', 'whatsapp', 'llamar')
+                AND l.fecha_hora BETWEEN ${AHORA_AR} - INTERVAL 30 DAY
+                                     AND ${AHORA_AR} - INTERVAL 0 DAY
+                AND NOT EXISTS (SELECT 1 FROM db_seguimiento s
+                      WHERE s.visitor_uuid = l.visitor_uuid AND s.proveedor_id = p.id)
+                AND NOT EXISTS (SELECT 1 FROM db_log_navegacion r
+                      WHERE r.visitor_uuid = l.visitor_uuid AND r.evento = 'resena'
+                        AND CAST(SUBSTRING_INDEX(r.detalle, ' - ', 1) AS UNSIGNED) = p.id)
+              GROUP BY p.id, p.nombre
+              ORDER BY contacto DESC, MAX(l.fecha_hora) DESC
+              LIMIT 1`, [uuid]);
+            if (!pend) return dvOk(res, null);
+
+            await pool.query(
+                `INSERT IGNORE INTO db_seguimiento (visitor_uuid, usuario_id, proveedor_id, fecha_pregunta)
+             VALUES (?, ?, ?, ${AHORA_AR})`,
+                [uuid, req.dvUserOpt?.id || null, pend.proveedor_id]);
+            dvOk(res, pend);
+        } catch (e) { dvErr(res, e.message); }
+    });
+
+    app.get('/api/dv/seguimiento/pendienteAnterior', dvAuthOpcional, async (req, res) => {
+        const uuid = String(req.query.visitor_uuid || '').toLowerCase();
+        if (!UUID_RE.test(uuid)) return dvOk(res, null);
+        try {
+            // Una pregunta por semana; con dos cierres, pausa de 60 días
+            const [[freno]] = await pool.query(
+                `SELECT COALESCE(SUM(fecha_pregunta > ${AHORA_AR} - INTERVAL 1 DAY), 0) AS semana,
+                    COALESCE(SUM(respuesta = 'cerro'
+                        AND fecha_pregunta > ${AHORA_AR} - INTERVAL 60 DAY), 0) AS cierres
+               FROM db_seguimiento WHERE visitor_uuid = ?`, [uuid]);
+            if (Number(freno.semana) > 0 || Number(freno.cierres) >= 2) return dvOk(res, null);
+
+            const [[pend]] = await pool.query(
+                `SELECT p.id AS proveedor_id, p.nombre,
+                            MAX(l.evento <> 'ficha') AS contacto
+                    FROM db_log_navegacion l
+                    JOIN db_proveedores p
+                        ON p.id = CAST(SUBSTRING_INDEX(l.detalle, ' - ', 1) AS UNSIGNED) AND p.activo = 1
+                    WHERE l.visitor_uuid = ? AND l.evento IN ('ficha', 'whatsapp', 'llamar')
+                        AND l.fecha_hora BETWEEN ${AHORA_AR} - INTERVAL 30 DAY
+                                            AND ${AHORA_AR} - INTERVAL 2 DAY
+                        AND NOT EXISTS (SELECT 1 FROM db_seguimiento s
+                            WHERE s.visitor_uuid = l.visitor_uuid AND s.proveedor_id = p.id)
+                        AND NOT EXISTS (SELECT 1 FROM db_log_navegacion r
+                            WHERE r.visitor_uuid = l.visitor_uuid AND r.evento = 'resena'
+                                AND CAST(SUBSTRING_INDEX(r.detalle, ' - ', 1) AS UNSIGNED) = p.id)
+                    GROUP BY p.id, p.nombre
+                    ORDER BY contacto DESC, MAX(l.fecha_hora) DESC
+                    LIMIT 1`, [uuid]);
+
+            if (!pend) return dvOk(res, null);
+
+            await pool.query(
+                `INSERT IGNORE INTO db_seguimiento (visitor_uuid, usuario_id, proveedor_id, fecha_pregunta)
+             VALUES (?, ?, ?, ${AHORA_AR})`,
+                [uuid, req.dvUserOpt?.id || null, pend.proveedor_id]);
+            dvOk(res, pend);
+        } catch (e) { dvErr(res, e.message); }
+    });
+
+    app.post('/api/dv/seguimiento/responder', async (req, res) => {
+        const { visitor_uuid, proveedor_id, respuesta, dias } = req.body || {};
+        const clave = [String(visitor_uuid || '').toLowerCase(), Number(proveedor_id)];
+        const donde = 'WHERE visitor_uuid = ? AND proveedor_id = ?';
+        try {
+            if (respuesta === 'todavia') {
+                if (![3, 7, 15].includes(Number(dias))) return dvErr(res, 'Plazo inválido.', 400);
+                await pool.query(
+                    `UPDATE db_seguimiento
+                    SET preguntar_desde = ${AHORA_AR} + INTERVAL ? DAY, veces = 0 ${donde}`,
+                    [Number(dias), ...clave]);
+            } else if (respuesta === 'cerro') {
+                await pool.query(`UPDATE db_seguimiento SET cierres = cierres + 1 ${donde}`, clave);
+            } else if (['contrato', 'hablo', 'solo_miraba'].includes(respuesta)) {
+                await pool.query(`UPDATE db_seguimiento SET respuesta = ? ${donde}`, [respuesta, ...clave]);
+            } else {
+                return dvErr(res, 'Respuesta inválida.', 400);
+            }
+            dvOk(res, true);
+        } catch (e) { dvErr(res, e.message); }
+    });
+
+    app.post('/api/dv/seguimiento/responderAnterior', async (req, res) => {
+        const { visitor_uuid, proveedor_id, respuesta } = req.body || {};
+        if (!['contrato', 'hablo', 'solo_miraba', 'cerro'].includes(respuesta))
+            return dvErr(res, 'Respuesta inválida.', 400);
+        try {
+            await pool.query(
+                'UPDATE db_seguimiento SET respuesta = ? WHERE visitor_uuid = ? AND proveedor_id = ?',
+                [respuesta, String(visitor_uuid || '').toLowerCase(), Number(proveedor_id)]);
+            dvOk(res, true);
+        } catch (e) { dvErr(res, e.message); }
     });
 
     // consulta de las estadisticas de logeo 
