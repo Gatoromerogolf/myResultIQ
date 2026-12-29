@@ -5233,7 +5233,7 @@
             const p = state.providers.find(x => x.id === id);
             if (!p?.phone) return;
             const tel = normalizarTelefonoAR(p.phone);
-            const mensaje = `Hola ${p.name}! Te contacto por EntreVecinos, vi tu perfil en el directorio.`;
+            const mensaje = `Hola ${p.name}! Ví tus datos en el directorio de proveedores de nuestros barrios (Campo Grande y Altos).`;
             window.open(`https://wa.me/${tel}?text=${encodeURIComponent(mensaje)}`, '_blank');
         }
 
