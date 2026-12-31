@@ -2649,6 +2649,44 @@
         .seg-estrellas button.on {
             color: #e6a700;
         }
+
+        .saludo-2027 {
+            margin: 0 0 24px;
+            padding: 18px 20px;
+            text-align: center;
+            background: #fffdf6;
+            border: 1px solid #d9c58b;
+            border-radius: 14px;
+        }
+
+        .saludo-2027[hidden] {
+            display: none;
+        }
+
+        .saludo-2027 p {
+            margin: 0;
+        }
+
+        .saludo-2027-titulo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #2f5d27;
+        }
+
+        .saludo-2027 .saludo-2027-texto {
+            margin-top: 6px;
+            color: #5f6b5c;
+        }
+
+        @media (max-width: 640px) {
+            .saludo-2027 {
+                padding: 14px 12px;
+            }
+
+            .saludo-2027-titulo {
+                font-size: 1.2rem;
+            }
+        }
     </style>
 </head>
 
@@ -2670,7 +2708,7 @@
 
             <div>
                 <div class="logo-wrap">
-                    <img src="assets/vecinos.png" alt="EntreVecinos-cc" class="logo-icon" />
+                    <img id="logoEV" src="assets/vecinos.png" alt="EntreVecinos-cc" class="logo-icon" />
                     <h1 class="logo">Entre<span class="accent">Vecinos-cc</span></h1>
                 </div>
                 <p class="tagline">
@@ -2721,6 +2759,8 @@
     <main>
         <!-- <div class="fila-secciones">
 
+            
+
             <div class="col-bloque" id="bloqueIncorporaciones">
                 <h3 class="bloque-titulo rr-titulo">Últimas incorporaciones</h3>
                 <section class="activity-ticker" id="activityTicker" aria-label="Actividad reciente">
@@ -2738,6 +2778,11 @@
             </div>
 
         </div> -->
+
+        <div id="saludo2027" class="saludo-2027" hidden>
+            <p class="saludo-2027-titulo">🎉 ¡Feliz 2027 a toda la comunidad! 🥂</p>
+            <p class="saludo-2027-texto">Gracias por recomendar y cuidarnos entre vecinos.</p>
+        </div>
 
         <div class="controls">
             <div class="search-wrap">
@@ -3305,6 +3350,14 @@
     </div>
 
     <!-- Funciones principales  -->
+
+    <script>
+        if (new Date() < new Date('2027-01-11T00:00:00-03:00')) {
+            document.getElementById('saludo2027').hidden = false;
+        }
+    </script>
+
+
     <script>
         // ----------------------------------------------------------
         //  GUARD: requiere sesión (usuario logeado o visitante)
@@ -6851,6 +6904,48 @@
             });
         })
     </script>
+
+<style>
+  .logo-2027 { position: relative; display: inline-block; line-height: 0; }
+  .logo-2027 span {
+    position: absolute;
+    line-height: 1;
+    pointer-events: none;
+    color: #d4a030;
+  }
+  .logo-2027 .anio {
+    right: -8px; bottom: -9px;
+    font: 700 13px sans-serif;
+    transform: rotate(-8deg);
+  }
+  .logo-2027 .brillo1 { top: -10px; right: -8px; font-size: 16px; }
+  .logo-2027 .brillo2 { top: -2px; left: -9px; font-size: 10px; }
+  .logo-2027 .papelitos {
+    inset: -8px;
+    background:
+      radial-gradient(circle, #e07a5f 2px, transparent 3px) 8% 30% / 6px 6px no-repeat,
+      radial-gradient(circle, #d4a030 2px, transparent 3px) 30% 0 / 6px 6px no-repeat,
+      radial-gradient(circle, #5f8a66 2px, transparent 3px) 95% 45% / 6px 6px no-repeat,
+      radial-gradient(circle, #6a9fd8 2px, transparent 3px) 3% 80% / 6px 6px no-repeat;
+  }
+</style>
+
+<script>
+  (function () {
+    var logo = document.getElementById('logoEV');
+    if (!logo || new Date() >= new Date('2027-01-11T00:00:00-03:00')) return;
+
+    var marco = document.createElement('span'); // no usar <div>: va en la línea del título
+    marco.className = 'logo-2027';
+    logo.parentNode.insertBefore(marco, logo);
+    marco.appendChild(logo);
+    marco.insertAdjacentHTML('beforeend',
+      '<span class="papelitos"></span>' +
+      '<span class="brillo1">✦</span>' +
+      '<span class="brillo2">✦</span>' +
+      '<span class="anio">2027</span>');
+  })();
+</script>
 
 </body>
 
